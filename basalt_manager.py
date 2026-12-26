@@ -89,7 +89,7 @@ RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 AUTOSTART_NAME = "BasaltManager"
 MUTEX_NAME = "Local\\BasaltManager.SingleInstance"
 LOG_MAX_LINES = 5000
-APP_VERSION = "1.0.0"                # version for About and release tags
+APP_VERSION = "1.0.1"                # version for About and release tags
 
 # activity bar sections: (key, label, icon)
 SECTIONS = (
