@@ -252,6 +252,7 @@ TR: dict[str, dict[str, str]] = {
         "Накопительная вероятность": "Cumulative probability",
         "Число кандидатов": "Candidate count",
         "Запускать эту модель при старте сервера": "Start this model when the server launches",
+        "Включить или выключить все модели": "Enable or disable all models",
         "Все модели сняты галочками — включи хотя бы одну (вкладка «Модели»).":
             "All models are unchecked — enable at least one (Models tab).",
         "Не удалось записать конфиг запуска: {err}": "could not write the launch config: {err}",
@@ -494,6 +495,7 @@ TR: dict[str, dict[str, str]] = {
         "Накопительная вероятность": "Probabilidad acumulada",
         "Число кандидатов": "Número de candidatos",
         "Запускать эту модель при старте сервера": "Iniciar este modelo al arrancar el servidor",
+        "Включить или выключить все модели": "Activar o desactivar todos los modelos",
         "Все модели сняты галочками — включи хотя бы одну (вкладка «Модели»).":
             "Todos los modelos están desmarcados: activa al menos uno (pestaña «Modelos»).",
         "Не удалось записать конфиг запуска: {err}":
@@ -741,6 +743,7 @@ TR: dict[str, dict[str, str]] = {
         "Накопительная вероятность": "累积概率",
         "Число кандидатов": "候选数量",
         "Запускать эту модель при старте сервера": "服务器启动时加载此模型",
+        "Включить или выключить все модели": "启用或停用所有模型",
         "Все модели сняты галочками — включи хотя бы одну (вкладка «Модели»).":
             "所有模型都被取消勾选——请至少启用一个（「模型」标签页）。",
         "Не удалось записать конфиг запуска: {err}": "无法写入启动配置：{err}",
@@ -917,6 +920,7 @@ TR: dict[str, dict[str, str]] = {
         "Накопительная вероятность": "संचयी संभावना",
         "Число кандидатов": "उम्मीदवारों की संख्या",
         "Запускать эту модель при старте сервера": "सर्वर शुरू होने पर यह मॉडल चालू करें",
+        "Включить или выключить все модели": "सभी मॉडल चालू या बंद करें",
         "Все модели сняты галочками — включи хотя бы одну (вкладка «Модели»).":
             "सभी मॉडल अनचेक हैं — कम से कम एक को चालू करें («मॉडल्स» टैब)।",
         "Не удалось записать конфиг запуска: {err}": "लॉन्च कॉन्फ़िग लिखा नहीं जा सका: {err}",
@@ -1095,6 +1099,7 @@ TR: dict[str, dict[str, str]] = {
         "Накопительная вероятность": "الاحتمال التراكمي",
         "Число кандидатов": "عدد المرشحين",
         "Запускать эту модель при старте сервера": "تشغيل هذا النموذج عند بدء تشغيل الخادم",
+        "Включить или выключить все модели": "تفعيل أو تعطيل جميع النماذج",
         "Все модели сняты галочками — включи хотя бы одну (вкладка «Модели»).":
             "جميع النماذج غير محددة — فعّل نموذجًا واحدًا على الأقل (علامة «النماذج»).",
         "Не удалось записать конфиг запуска: {err}": "تعذّرت كتابة إعداد التشغيل: {err}",
@@ -1273,6 +1278,7 @@ TR: dict[str, dict[str, str]] = {
         "Накопительная вероятность": "Probabilité cumulée",
         "Число кандидатов": "Nombre de candidats",
         "Запускать эту модель при старте сервера": "Démarrer ce modèle au lancement du serveur",
+        "Включить или выключить все модели": "Activer ou désactiver tous les modèles",
         "Все модели сняты галочками — включи хотя бы одну (вкладка «Модели»).":
             "Tous les modèles sont décochés — activez-en au moins un (onglet « Modèles »).",
         "Не удалось записать конфиг запуска: {err}":
@@ -1452,6 +1458,7 @@ TR: dict[str, dict[str, str]] = {
         "Накопительная вероятность": "Probabilidade acumulada",
         "Число кандидатов": "Número de candidatos",
         "Запускать эту модель при старте сервера": "Iniciar este modelo ao iniciar o servidor",
+        "Включить или выключить все модели": "Ativar ou desativar todos os modelos",
         "Все модели сняты галочками — включи хотя бы одну (вкладка «Модели»).":
             "Todos os modelos estão desmarcados — ative pelo menos um (aba « Modelos »).",
         "Не удалось записать конфиг запуска: {err}":
@@ -1631,6 +1638,7 @@ TR: dict[str, dict[str, str]] = {
         "Накопительная вероятность": "Kumulative Wahrscheinlichkeit",
         "Число кандидатов": "Anzahl der Kandidaten",
         "Запускать эту модель при старте сервера": "Dieses Modell beim Serverstart laden",
+        "Включить или выключить все модели": "Alle Modelle aktivieren oder deaktivieren",
         "Все модели сняты галочками — включи хотя бы одну (вкладка «Модели»).":
             "Alle Modelle sind abgewählt — aktiviere mindestens eines (Registerkarte « Modelle »).",
         "Не удалось записать конфиг запуска: {err}":
@@ -2513,9 +2521,7 @@ class MainWindow(QMainWindow):
             chk = entry.get("check")
             if chk is not None:
                 chk.setIcon(self._row_check_icon(chk.isChecked()))
-        head = getattr(self, "_models_head_icon", None)
-        if head is not None:
-            head.setPixmap(self._row_check_icon(False).pixmap(18, 18))
+        self._update_head_check()
 
     def _rebuild_central(self) -> None:
         """Перестроить корпус на новом языке; старый виджет безопасно уничтожаем."""
@@ -2743,10 +2749,13 @@ class MainWindow(QMainWindow):
         hl = QHBoxLayout(head)
         hl.setContentsMargins(0, 0, 0, 0)
         hl.setSpacing(6)
-        self._models_head_icon = QLabel(head)              # иконка колонки галочек
-        self._models_head_icon.setFixedWidth(26)
-        self._models_head_icon.setAlignment(Qt.AlignCenter)  # ровно над чекбоксами строк
-        self._models_head_icon.setPixmap(self._row_check_icon(False).pixmap(18, 18))
+        head_chk = QToolButton()               # «выбрать все» над колонкой галочек
+        head_chk.setObjectName("rowCheckBtn")
+        head_chk.setFixedSize(26, 26)
+        head_chk.setToolTip(_("Включить или выключить все модели"))
+        head_chk.setIcon(self._row_check_icon(False))
+        head_chk.clicked.connect(self._toggle_all_models)
+        self._models_head_icon = head_chk
         hl.addWidget(self._models_head_icon)
         for text, w, fx in ((_("Файл модели"), 3, 0), (_("Алиас"), 1, 0),
                             ("GPU", 0, 58), ("KV", 1, 0),
@@ -2889,6 +2898,7 @@ class MainWindow(QMainWindow):
         ctx.editingFinished.connect(self._save_now)
         self.rows.append(entry)
         self.rows_lay.addWidget(row)
+        self._update_head_check()
 
     def _remove_row(self, entry: dict) -> None:
         if len(self.rows) <= 1:
@@ -2897,6 +2907,7 @@ class MainWindow(QMainWindow):
         self.rows.remove(entry)
         self.rows_lay.removeWidget(entry["widget"])
         entry["widget"].deleteLater()
+        self._update_head_check()
         self._schedule_save()          # конфиг изменился — сохранить
 
     # --- галочки «какие модели запускать» ---
@@ -2918,9 +2929,44 @@ class MainWindow(QMainWindow):
             off.append(path)
         p["models_off"] = off
         write_prefs(p)
+        self._update_head_check()
 
-    def _row_check_icon(self, checked: bool) -> QIcon:
-        """Квадратик галочки в строке модели: снята — контур, стоит — акцент с галочкой."""
+    def _update_head_check(self) -> None:
+        """Иконка «выбрать все» в шапке: все включены / все сняты / часть."""
+        head = getattr(self, "_models_head_icon", None)
+        if head is None:
+            return
+        entries = getattr(self, "rows", [])
+        if entries and all(e["check"].isChecked() for e in entries):
+            head.setIcon(self._row_check_icon(True))
+        elif entries and not any(e["check"].isChecked() for e in entries):
+            head.setIcon(self._row_check_icon(False))
+        else:
+            head.setIcon(self._row_check_icon(False, mixed=True))
+
+    def _toggle_all_models(self) -> None:
+        """Шапковая галочка: если включены все — снять все, иначе включить все."""
+        entries = self.rows
+        if not entries:
+            return
+        target = not all(e["check"].isChecked() for e in entries)
+        off = []
+        for e in entries:
+            chk = e["check"]
+            chk.blockSignals(True)          # prefs пишем один раз, не по строке
+            chk.setChecked(target)
+            chk.blockSignals(False)
+            chk.setIcon(self._row_check_icon(target))
+            if not target:
+                off.append(e["model"].currentText().strip())
+        p = read_prefs()
+        p["models_off"] = off
+        write_prefs(p)
+        self._update_head_check()
+
+    def _row_check_icon(self, checked: bool, mixed: bool = False) -> QIcon:
+        """Квадратик галочки: снята — контур, стоит — акцент с галочкой,
+        mixed — контур с прочерком (включены не все модели)."""
         t = _THEME
         pm = QPixmap(18, 18)
         pm.fill(Qt.transparent)
@@ -2938,6 +2984,8 @@ class MainWindow(QMainWindow):
             p.setPen(QPen(QColor(t["border"]), 1.4, Qt.SolidLine,
                           Qt.RoundCap, Qt.RoundJoin))
             p.drawPath(box)
+            if mixed:
+                p.drawLine(QPointF(5, 9), QPointF(13, 9))
         p.end()
         return QIcon(pm)
 
@@ -3994,6 +4042,9 @@ class MainWindow(QMainWindow):
         ws = [self.host_combo, self.port_edit, self.webport_edit,
               self.key_gen_btn,
               self.add_model_btn, self.refresh_models_btn]
+        head = getattr(self, "_models_head_icon", None)   # шапочная галочка «все»
+        if head is not None:
+            ws.append(head)
         ws += list(self.eng_edits.values())
         ws += [row["widget"] for row in self.rows]
         return ws
