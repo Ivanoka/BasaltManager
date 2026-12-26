@@ -83,7 +83,7 @@ else:
 
 HOST_CHOICES = ("127.0.0.1", "0.0.0.0")
 KV_CHOICES = ("fp16", "int8", "nvfp4", "k8v4", "k8v5")
-KV_DEFAULT_LABEL = "(по умолчанию)"     # пункт «ключ kv не записывать»
+KV_DEFAULT_LABEL = "kv_default"     # пункт «ключ kv не записывать»
 LOOPBACK = ("127.0.0.1", "localhost", "::1")
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 AUTOSTART_NAME = "BasaltManager"
@@ -93,17 +93,17 @@ APP_VERSION = "1.0.0"                # версия для «О программ
 
 # разделы боковой панели (activity bar): (ключ, подпись, иконка)
 SECTIONS = (
-    ("server", "Сервер", "server"),
-    ("models", "Модели", "models"),
-    ("engine", "Движок", "engine"),
-    ("network", "Сеть", "network"),
+    ("server", "server", "server"),
+    ("models", "models", "models"),
+    ("engine", "engine", "engine"),
+    ("network", "network", "network"),
 )
 
 # пункты меню «Вид» — режим темы (код, исходный текст)
 THEME_MENU_ITEMS = (
-    ("auto", "По умолчанию"),
-    ("light", "Светлая"),
-    ("dark", "Тёмная"),
+    ("auto", "theme_auto"),
+    ("light", "theme_light"),
+    ("dark", "theme_dark"),
 )
 
 # поле формы -> ключ в секции "engine" конфига
@@ -122,26 +122,26 @@ ENGINE_KEYS = {
 
 # поле формы движка -> (ключ конфига, короткое имя, описание для подсказки)
 ENG_FIELDS = (
-    ("max_running", "Одновременно запросов",
-     "Сколько запросов сервер обрабатывает параллельно. Ключ конфига: max-running."),
-    ("idle_unload", "Выгрузить после простоя",
-     "Выгрузить модель из памяти после N минут простоя (формат: 30m, 1h; 0 — не выгружать). Ключ конфига: idle-unload."),
-    ("temperature", "Температура",
-     "Случайность ответов: больше — креативнее, меньше — предсказуемее. Ключ конфига: temperature."),
-    ("top_p", "Накопительная вероятность",
-     "Накопительная вероятность топовых токенов. Ключ конфига: top-p."),
-    ("top_k", "Число кандидатов",
-     "Ограничение числа токенов-кандидатов. Ключ конфига: top-k."),
-    ("ram_reserve", "Резерв RAM, MiB",
-     "Сколько MiB RAM зарезервировать помимо модели. Ключ конфига: ram-reserve-mib."),
-    ("vram_reserve", "Резерв VRAM, MiB",
-     "Сколько MiB VRAM зарезервировать. Ключ конфига: vram-reserve-mib."),
-    ("expert_cache", "Эксперты в VRAM",
-     "Кэш экспертов MoE: auto — автоматически, число — объём в MiB. Ключ конфига: expert-cache."),
-    ("pool_workers", "Потоки CPU-пула",
-     "Число потоков CPU для обработки запросов. Ключ конфига: pool-workers."),
-    ("ple_io", "N-грам таблица",
-     "Как загружать n-грам таблицу: direct — с диска, ram — в память. Ключ конфига: ple-io."),
+    ("max_running", "max_running",
+     "desc_max_running"),
+    ("idle_unload", "idle_unload",
+     "desc_idle_unload"),
+    ("temperature", "temperature",
+     "desc_temperature"),
+    ("top_p", "top_p",
+     "desc_top_p"),
+    ("top_k", "top_k",
+     "desc_top_k"),
+    ("ram_reserve", "ram_reserve",
+     "desc_ram_reserve"),
+    ("vram_reserve", "vram_reserve",
+     "desc_vram_reserve"),
+    ("expert_cache", "expert_cache",
+     "desc_expert_cache"),
+    ("pool_workers", "pool_workers",
+     "desc_pool_workers"),
+    ("ple_io", "ple_io",
+     "desc_ple_io"),
 )
 
 
@@ -243,7 +243,7 @@ def server_python() -> str:
     if getattr(sys, "frozen", False):
         candidate = BASE_DIR / ".venv" / "Scripts" / "python.exe"
         if not candidate.exists():
-            raise FileNotFoundError(f"Не найден python для сервера: {candidate}")
+            raise FileNotFoundError(_("err_python_missing", bin=candidate))
         return str(candidate)
     exe = Path(sys.executable)
     if exe.name.lower() == "pythonw.exe":
@@ -297,7 +297,7 @@ def get_autostart() -> bool:
 
 def set_autostart(enable: bool) -> None:
     if winreg is None:
-        raise OSError("автозапуск недоступен в этой ОС")
+        raise OSError(_("err_autostart_unsupported"))
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
         if enable:
             winreg.SetValueEx(key, AUTOSTART_NAME, 0, winreg.REG_SZ, autostart_command())
@@ -650,31 +650,31 @@ class MainWindow(QMainWindow):
         mb = self.menuBar()
         mb.setObjectName("menubar")
 
-        m_file = mb.addMenu(_("Файл"))
-        self._menu_titles.append((m_file, "Файл"))
-        self._act(m_file, "Сохранить конфиг", "Ctrl+S", self.save)
+        m_file = mb.addMenu(_("file"))
+        self._menu_titles.append((m_file, "file"))
+        self._act(m_file, "save_config", "Ctrl+S", self.save)
         m_file.addSeparator()
-        self.act_file_start = self._act(m_file, "Запустить сервер", "F5", self.start)
-        self.act_file_stop = self._act(m_file, "Остановить сервер", "Shift+F5", self.stop)
-        self.act_file_restart = self._act(m_file, "Перезапустить сервер", "Ctrl+F5", self.restart)
+        self.act_file_start = self._act(m_file, "start_server", "F5", self.start)
+        self.act_file_stop = self._act(m_file, "stop_server", "Shift+F5", self.stop)
+        self.act_file_restart = self._act(m_file, "restart_server", "Ctrl+F5", self.restart)
         m_file.addSeparator()
-        self._act(m_file, "Выход", "Ctrl+Q", self.quit_app)
+        self._act(m_file, "quit", "Ctrl+Q", self.quit_app)
 
-        m_srv = mb.addMenu(_("Сервер"))
-        self._menu_titles.append((m_srv, "Сервер"))
-        self._act(m_srv, "Проверить API", "Ctrl+P", self.check_api)
+        m_srv = mb.addMenu(_("server"))
+        self._menu_titles.append((m_srv, "server"))
+        self._act(m_srv, "check_api", "Ctrl+P", self.check_api)
         m_srv.addSeparator()
-        self._act(m_srv, "Лог сервера", "Ctrl+L", self.open_log)
-        self._act(m_srv, "Открыть веб-морду", "", self.open_page)
+        self._act(m_srv, "server_log", "Ctrl+L", self.open_log)
+        self._act(m_srv, "open_webui", "", self.open_page)
         m_srv.addSeparator()
-        self._act(m_srv, "Копировать", "Ctrl+Shift+C", self.copy_url)
-        self._act(m_srv, "QR-код веб-морды", "Ctrl+Shift+Q", self.show_qr)
-        self._act(m_srv, "Firewall: открыть порт", "Ctrl+Shift+F", self.firewall)
+        self._act(m_srv, "copy", "Ctrl+Shift+C", self.copy_url)
+        self._act(m_srv, "qr_webui", "Ctrl+Shift+Q", self.show_qr)
+        self._act(m_srv, "fw_open_port", "Ctrl+Shift+F", self.firewall)
 
-        m_view = mb.addMenu(_("Вид"))
-        self._menu_titles.append((m_view, "Вид"))
-        m_theme = m_view.addMenu(_("Тема"))
-        self._menu_titles.append((m_theme, "Тема"))
+        m_view = mb.addMenu(_("view"))
+        self._menu_titles.append((m_view, "view"))
+        m_theme = m_view.addMenu(_("theme"))
+        self._menu_titles.append((m_theme, "theme"))
         group = QActionGroup(self)
         self.theme_actions: dict[str, QAction] = {}
         for mode, label in THEME_MENU_ITEMS:
@@ -685,16 +685,16 @@ class MainWindow(QMainWindow):
                 lambda checked, m=mode: self._theme_menu_toggled(checked, m))
             self.theme_actions[mode] = act
             self._text_actions.append((act, label))
-        self.theme_actions["auto"].setToolTip(_("Следовать теме оформления Windows"))
+        self.theme_actions["auto"].setToolTip(_("theme_auto_hint"))
         self.theme_actions[self.theme_mode].setChecked(True)
 
         m_view.addSeparator()
-        m_lang = m_view.addMenu(_("Язык"))
-        self._menu_titles.append((m_lang, "Язык"))
+        m_lang = m_view.addMenu(_("language"))
+        self._menu_titles.append((m_lang, "language"))
         lgroup = QActionGroup(self)
         self._auto_lang_act = m_lang.addAction(self._auto_lang_text())
         self._auto_lang_act.setCheckable(True)
-        self._auto_lang_act.setToolTip(_("Как в системе"))
+        self._auto_lang_act.setToolTip(_("lang_auto"))
         lgroup.addAction(self._auto_lang_act)
         self._auto_lang_act.toggled.connect(
             lambda checked: self._lang_menu_toggled(checked, "auto"))
@@ -708,32 +708,32 @@ class MainWindow(QMainWindow):
             self._lang_actions[code] = act
         self._lang_actions[self.lang_pref].setChecked(True)
 
-        m_set = mb.addMenu(_("Настройки"))
-        self._menu_titles.append((m_set, "Настройки"))
-        self.act_min = m_set.addAction(_("Сворачивать в трей при запуске"))
+        m_set = mb.addMenu(_("settings"))
+        self._menu_titles.append((m_set, "settings"))
+        self.act_min = m_set.addAction(_("minimize_to_tray"))
         self.act_min.setCheckable(True)
         self.act_min.setChecked(bool(read_prefs().get("start_minimized", False)))
         self.act_min.toggled.connect(self._toggle_minimized)
-        self._text_actions.append((self.act_min, "Сворачивать в трей при запуске"))
-        self.act_launch = m_set.addAction(_("Запускать сервер при старте приложения"))
+        self._text_actions.append((self.act_min, "minimize_to_tray"))
+        self.act_launch = m_set.addAction(_("start_server_on_launch"))
         self.act_launch.setCheckable(True)
         self.act_launch.setChecked(bool(read_prefs().get("start_server", False)))
         self.act_launch.toggled.connect(self._toggle_launch_server)
-        self._text_actions.append((self.act_launch, "Запускать сервер при старте приложения"))
-        self.act_ar = m_set.addAction(_("Перезапускать сервер при падении"))
+        self._text_actions.append((self.act_launch, "start_server_on_launch"))
+        self.act_ar = m_set.addAction(_("auto_restart"))
         self.act_ar.setCheckable(True)
         self.act_ar.setChecked(bool(read_prefs().get("autorestart", False)))
         self.act_ar.toggled.connect(self._toggle_autorestart)
-        self._text_actions.append((self.act_ar, "Перезапускать сервер при падении"))
-        self.act_auto = m_set.addAction(_("Запускать при включении ПК"))
+        self._text_actions.append((self.act_ar, "auto_restart"))
+        self.act_auto = m_set.addAction(_("autostart"))
         self.act_auto.setCheckable(True)
         self.act_auto.setChecked(get_autostart())
         self.act_auto.toggled.connect(self._toggle_autostart)
-        self._text_actions.append((self.act_auto, "Запускать при включении ПК"))
+        self._text_actions.append((self.act_auto, "autostart"))
 
-        m_help = mb.addMenu(_("Справка"))
-        self._menu_titles.append((m_help, "Справка"))
-        self._act(m_help, "О программе", "", self.show_about)
+        m_help = mb.addMenu(_("help"))
+        self._menu_titles.append((m_help, "help"))
+        self._act(m_help, "about", "", self.show_about)
 
         self._setup_check_icons()
         self._sub_guard = _SubMenuGuard()
@@ -753,7 +753,7 @@ class MainWindow(QMainWindow):
     def _auto_lang_text(self) -> str:
         """Текст пункта «как в системе» с названием определённого языка."""
         detected = detect_language()
-        return _("Следовать языку системы (сейчас: {lang})",
+        return _("lang_auto_text",
                  lang=LANG_NAMES.get(detected, detected))
 
     def _lang_menu_toggled(self, checked: bool, pref: str) -> None:
@@ -792,7 +792,7 @@ class MainWindow(QMainWindow):
             act.setText(_(key))
         for menu, key in self._menu_titles:
             menu.setTitle(_(key))
-        self.theme_actions["auto"].setToolTip(_("Следовать теме оформления Windows"))
+        self.theme_actions["auto"].setToolTip(_("theme_auto_hint"))
         if self._tray is not None:
             self._update_tray_icon(self._last_up)
 
@@ -878,7 +878,7 @@ class MainWindow(QMainWindow):
         self._refresh()          # статус-бар и LAN-ссылка — сразу, не дожидаясь тика
         if self._api_checking:
             self.api_btn.setEnabled(False)
-            self.api_btn.setText(_("Проверяю..."))
+            self.api_btn.setText(_("checking"))
         if self.log_win is not None:      # окно лога пересоздать на новом языке
             self.log_win.hide()
             self.log_win.deleteLater()
@@ -921,7 +921,7 @@ class MainWindow(QMainWindow):
         self.lan_label = QLabel("")
         self.lan_label.setObjectName("lan")
         self.lan_label.setCursor(Qt.PointingHandCursor)
-        self.lan_label.setToolTip(_("Нажми, чтобы скопировать LAN URL"))
+        self.lan_label.setToolTip(_("copy_lan_url_hint"))
         self.lan_label.mousePressEvent = lambda e: self.copy_url()
         sb.addWidget(self.status_dot)
         sb.addWidget(self.status_text)
@@ -995,8 +995,8 @@ class MainWindow(QMainWindow):
     # --- Сервер ---
 
     def _sec_server(self) -> None:
-        lay = self._page(_("Сервер"), _("Адрес, порт и API-ключ Basalt-сервера."))
-        _card, cl = self._card(lay, _("Подключение"))
+        lay = self._page(_("server"), _("server_page_hint"))
+        _card, cl = self._card(lay, _("connection"))
         self.host_combo = SelectCombo()
         self.host_combo.setMaximumWidth(280)
         self.host_combo.addItems(HOST_CHOICES)
@@ -1005,54 +1005,54 @@ class MainWindow(QMainWindow):
         self.port_edit.editingFinished.connect(self._fw_check_request)
         self.webport_edit = QLineEdit()
         self.webport_edit.setFixedWidth(120)
-        self.webport_edit.setPlaceholderText(_("необязательно"))
+        self.webport_edit.setPlaceholderText(_("optional"))
 
         grid = QGridLayout()
         grid.setHorizontalSpacing(10)
         grid.setVerticalSpacing(8)
-        self._field(grid, 0, _("Адрес"), self.host_combo)
-        self._field(grid, 1, _("Порт"), self.port_edit)
-        self._field(grid, 2, _("Web-порт"), self.webport_edit)
+        self._field(grid, 0, _("address"), self.host_combo)
+        self._field(grid, 1, _("port"), self.port_edit)
+        self._field(grid, 2, _("web_port"), self.webport_edit)
         cl.addLayout(grid)
 
         self.key_edit = QLineEdit()
         self.key_edit.setEchoMode(QLineEdit.Password)
-        self.key_edit.setPlaceholderText(_("Bearer-токен для запросов к /v1"))
+        self.key_edit.setPlaceholderText(_("api_key_placeholder"))
         key_row = QWidget()
         kr = QHBoxLayout(key_row)
         kr.setContentsMargins(0, 0, 0, 0)
         kr.setSpacing(6)
         kr.addWidget(self.key_edit, 1)
-        self.key_show_btn = QPushButton(_("Показать"))
+        self.key_show_btn = QPushButton(_("show"))
         self.key_show_btn.setObjectName("ghostBtn")
         self.key_show_btn.setFixedWidth(122)
         self.key_show_btn.clicked.connect(self._toggle_key)
-        self.key_copy_btn = QPushButton(_("Копировать"))
+        self.key_copy_btn = QPushButton(_("copy"))
         self.key_copy_btn.setObjectName("ghostBtn")
         self.key_copy_btn.setFixedWidth(110)
         self.key_copy_btn.clicked.connect(self._copy_key)
         self.key_edit.textChanged.connect(
             lambda: self.key_copy_btn.setEnabled(bool(self.key_edit.text().strip())))
-        self.key_gen_btn = QPushButton(_("Сгенерировать"))
+        self.key_gen_btn = QPushButton(_("generate"))
         self.key_gen_btn.setObjectName("ghostBtn")
         self.key_gen_btn.setFixedWidth(122)
         self.key_gen_btn.clicked.connect(self._generate_key)
         kr.addWidget(self.key_show_btn)
         kr.addWidget(self.key_copy_btn)
         kr.addWidget(self.key_gen_btn)
-        self._field(grid, 3, _("API-ключ"), key_row)
+        self._field(grid, 3, _("api_key"), key_row)
         grid.setColumnStretch(1, 1)
 
         btns = QWidget()
         bl = QHBoxLayout(btns)
         bl.setContentsMargins(0, 2, 0, 0)
-        self.start_btn = QPushButton(_("Запустить сервер   F5"))
+        self.start_btn = QPushButton(_("start_server_f5"))
         self.start_btn.setObjectName("runBtn")
         self.start_btn.clicked.connect(self.start)
-        self.stop_btn = QPushButton(_("Остановить   Shift+F5"))
+        self.stop_btn = QPushButton(_("stop_shift_f5"))
         self.stop_btn.setObjectName("stopBtn")
         self.stop_btn.clicked.connect(self.stop)
-        self.api_btn = QPushButton(_("Проверить API   Ctrl+P"))
+        self.api_btn = QPushButton(_("check_api_ctrl_p"))
         self.api_btn.setObjectName("ghostBtn")
         self.api_btn.clicked.connect(self.check_api)
         for b in (self.start_btn, self.stop_btn, self.api_btn):
@@ -1064,7 +1064,7 @@ class MainWindow(QMainWindow):
     # --- Модели ---
 
     def _sec_models(self) -> None:
-        lay = self._page(_("Модели"), _("Файлы моделей, которые может отдавать сервер."))
+        lay = self._page(_("models"), _("models_page_hint"))
         card, cl = self._card(lay)
 
         head = QWidget()
@@ -1074,14 +1074,14 @@ class MainWindow(QMainWindow):
         head_chk = QToolButton()               # «выбрать все» над колонкой галочек
         head_chk.setObjectName("rowCheckBtn")
         head_chk.setFixedSize(26, 26)
-        head_chk.setToolTip(_("Включить или выключить все модели"))
+        head_chk.setToolTip(_("toggle_all_models"))
         head_chk.setIcon(self._row_check_icon(False))
         head_chk.clicked.connect(self._toggle_all_models)
         self._models_head_icon = head_chk
         hl.addWidget(self._models_head_icon)
-        for text, w, fx in ((_("Файл модели"), 3, 0), (_("Алиас"), 1, 0),
+        for text, w, fx in ((_("model_file"), 3, 0), (_("alias"), 1, 0),
                             ("GPU", 0, 58), ("KV", 1, 0),
-                            (_("Контекст, токенов"), 1, 0)):
+                            (_("context_tokens"), 1, 0)):
             lb = QLabel(text, head)
             lb.setObjectName("colHead")
             if fx:
@@ -1098,13 +1098,13 @@ class MainWindow(QMainWindow):
         self.rows_lay.setSpacing(6)
         cl.addWidget(self.rows_host)
 
-        self.add_model_btn = QPushButton(_("+  Добавить модель"))
+        self.add_model_btn = QPushButton(_("add_model"))
         self.add_model_btn.setObjectName("ghostBtn")
         self.add_model_btn.clicked.connect(lambda: self._add_row())
-        self.refresh_models_btn = QPushButton(_("↻  Обновить список"))
+        self.refresh_models_btn = QPushButton(_("refresh_list"))
         self.refresh_models_btn.setObjectName("ghostBtn")
         self.refresh_models_btn.setToolTip(
-            _("Пересканировать папку models/ — новые файлы появятся в списках"))
+            _("rescan_models_hint"))
         self.refresh_models_btn.clicked.connect(lambda: self._refresh_model_lists(silent=False))
         row = QWidget()
         rl = QHBoxLayout(row)
@@ -1144,7 +1144,7 @@ class MainWindow(QMainWindow):
             finally:
                 combo.blockSignals(blocked)
         if not silent:
-            self.toast(_("Папка models/: найдено файлов: {n}.", n=len(files)))
+            self.toast(_("models_found", n=len(files)))
 
     def _add_row(self, base: dict | None = None) -> None:
         base = base or {}
@@ -1158,7 +1158,7 @@ class MainWindow(QMainWindow):
         chk.setObjectName("rowCheckBtn")
         chk.setCheckable(True)
         chk.setFixedSize(26, 26)
-        chk.setToolTip(_("Запускать эту модель при старте сервера"))
+        chk.setToolTip(_("model_enable_hint"))
         chk.setChecked(str(base.get("model", "")) not in self._models_off())
         chk.setIcon(self._row_check_icon(chk.isChecked()))
         h.addWidget(chk)
@@ -1173,7 +1173,7 @@ class MainWindow(QMainWindow):
             model.setCurrentText(cur_model)
         alias = QLineEdit()
         alias.setText(str(base.get("alias", "")))
-        alias.setPlaceholderText(_("имя API"))
+        alias.setPlaceholderText(_("alias_placeholder"))
         gpu = SelectCombo()
         gpu.addItems([str(i) for i in range(8)])
         try:
@@ -1191,13 +1191,13 @@ class MainWindow(QMainWindow):
             kv.addItem(_(item))              # «(по умолчанию)» переводится…
             kv.setItemData(kv.count() - 1, item)   # …а в конфиг пишется исходное значение
         kv.setCurrentText(kv_cur if kv_cur else _(KV_DEFAULT_LABEL))
-        kv.setToolTip(_("Квантование KV-кэша; «по умолчанию» — fp16, ключ в конфиг не пишется"))
+        kv.setToolTip(_("kv_quant_hint"))
         ctx = QLineEdit()
         ctx.setText(str(base.get("max-context", 131072)))
         rm = QToolButton()
         rm.setText("✕")
         rm.setObjectName("rowRemoveBtn")
-        rm.setToolTip(_("Убрать строку"))
+        rm.setToolTip(_("remove_row"))
         rm.setFixedSize(26, 26)
         h.addWidget(model, 3)
         h.addWidget(alias, 1)
@@ -1224,7 +1224,7 @@ class MainWindow(QMainWindow):
 
     def _remove_row(self, entry: dict) -> None:
         if len(self.rows) <= 1:
-            self.toast(_("Должна остаться хотя бы одна модель."))
+            self.toast(_("need_one_model"))
             return
         self.rows.remove(entry)
         self.rows_lay.removeWidget(entry["widget"])
@@ -1314,8 +1314,8 @@ class MainWindow(QMainWindow):
     # --- Движок ---
 
     def _sec_engine(self) -> None:
-        lay = self._page(_("Движок"),
-                         _("Общие параметры сервера. Пустое поле = не записывать в конфиг."))
+        lay = self._page(_("engine"),
+                         _("engine_page_hint"))
         _card, cl = self._card(lay)
         grid = QGridLayout()
         grid.setHorizontalSpacing(10)
@@ -1341,8 +1341,8 @@ class MainWindow(QMainWindow):
     # --- Сеть ---
 
     def _sec_network(self) -> None:
-        lay = self._page(_("Сеть"), _("Доступ к серверу с других компьютеров."))
-        _card, cl = self._card(lay, _("Адреса"))
+        lay = self._page(_("network"), _("network_page_hint"))
+        _card, cl = self._card(lay, _("addresses"))
         # адрес и кнопка копирования — в одну строку, как ряд API-ключа
         addr_row = QWidget()
         ar = QHBoxLayout(addr_row)
@@ -1352,12 +1352,12 @@ class MainWindow(QMainWindow):
         self.lan_url_label.setObjectName("lanUrl")
         self.lan_url_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
         ar.addWidget(self.lan_url_label, 1)
-        self.copy_url_btn = QPushButton(_("Копировать"))
+        self.copy_url_btn = QPushButton(_("copy"))
         self.copy_url_btn.setObjectName("ghostBtn")
         self.copy_url_btn.clicked.connect(self.copy_url)
         ar.addWidget(self.copy_url_btn)
         cl.addWidget(addr_row)      # виджет, не layout: иначе addr_row без родителя и GC его соберёт
-        self.local_url_label = QLabel(_("http://127.0.0.1:<порт>"))
+        self.local_url_label = QLabel(_("local_url"))
         self.local_url_label.setObjectName("fieldNote")
         cl.addWidget(self.local_url_label)
 
@@ -1366,13 +1366,13 @@ class MainWindow(QMainWindow):
         bl = QHBoxLayout(btns)
         bl.setContentsMargins(0, 0, 0, 0)
         bl.setSpacing(8)
-        self.fw_btn = QPushButton(_("Firewall: открыть порт"))
+        self.fw_btn = QPushButton(_("fw_open_port"))
         self.fw_btn.setObjectName("ghostBtn")
         self.fw_btn.clicked.connect(self.firewall)
-        self.qr_btn = QPushButton(_("QR-код веб-морды"))
+        self.qr_btn = QPushButton(_("qr_webui"))
         self.qr_btn.setObjectName("ghostBtn")
         self.qr_btn.clicked.connect(self.show_qr)
-        self.web_btn = QPushButton(_("Открыть веб-морду"))
+        self.web_btn = QPushButton(_("open_webui"))
         self.web_btn.setObjectName("ghostBtn")
         self.web_btn.clicked.connect(self.open_page)
         for b in (self.fw_btn, self.qr_btn, self.web_btn):
@@ -1450,10 +1450,10 @@ class MainWindow(QMainWindow):
             port = int(self.port_edit.text().strip())
         except ValueError:
             self._mark_bad(self.port_edit)
-            raise ValueError(_("Порт должен быть целым числом."))
+            raise ValueError(_("err_port_int"))
         if not 1 <= port <= 65535:
             self._mark_bad(self.port_edit)
-            raise ValueError(_("Порт вне диапазона 1..65535."))
+            raise ValueError(_("err_port_range"))
         wp_text = self.webport_edit.text().strip()
         web_port = None
         if wp_text:
@@ -1461,13 +1461,13 @@ class MainWindow(QMainWindow):
                 web_port = int(wp_text)
             except ValueError:
                 self._mark_bad(self.webport_edit)
-                raise ValueError(_("Web-порт должен быть целым числом или пустым."))
+                raise ValueError(_("err_webport_int"))
         models = []
         for row in self.rows:
             model_file = row["model"].currentText().strip()
             if not model_file:
                 self._mark_bad(row["model"])
-                raise ValueError(_("Укажи файл модели (поле «Файл модели»)."))
+                raise ValueError(_("err_model_file"))
             entry = dict(row["base"])
             entry["model"] = model_file
             alias = row["alias"].text().strip()
@@ -1486,11 +1486,11 @@ class MainWindow(QMainWindow):
                 entry["max-context"] = int(row["ctx"].text().strip())
             except ValueError:
                 self._mark_bad(row["ctx"])
-                raise ValueError(_("Контекст для {model} должен быть целым числом.",
+                raise ValueError(_("err_context_int",
                                   model=model_file))
             models.append(entry)
         if not models:
-            raise ValueError(_("Добавь хотя бы одну модель."))
+            raise ValueError(_("err_no_models"))
 
         engine: dict = {}
 
@@ -1503,14 +1503,14 @@ class MainWindow(QMainWindow):
                 value = int(text) if integer else float(text)
             except ValueError:
                 self._mark_bad(self.eng_edits[key])
-                raise ValueError(_("{label} должно быть числом.", label=label))
+                raise ValueError(_("err_field_number", label=label))
             if ((lo is not None and value < lo) or (hi is not None and value > hi)):
                 self._mark_bad(self.eng_edits[key])
-                raise ValueError(_("{label} вне диапазона {lo}..{hi}.",
+                raise ValueError(_("err_field_range",
                                    label=label, lo=lo, hi=hi))
             engine[ENGINE_KEYS[key]] = value
 
-        eng_number("max_running", _("max-running (одновременно запросов)"), lo=1, hi=256)
+        eng_number("max_running", _("label_max_running"), lo=1, hi=256)
         eng_number("temperature", _("temperature"), integer=False, lo=0, hi=2)
         eng_number("top_p", _("top-p"), integer=False, lo=0, hi=1)
         eng_number("top_k", _("top-k"), lo=0, hi=1_000_000)
@@ -1527,14 +1527,14 @@ class MainWindow(QMainWindow):
                     engine["expert-cache"] = int(expert)
                 except ValueError:
                     self._mark_bad(self.eng_edits["expert_cache"])
-                    raise ValueError(_("expert-cache — это «auto» или целое число."))
+                    raise ValueError(_("err_expert_cache"))
             else:
                 engine["expert-cache"] = "auto"
         ple = self.eng_edits["ple_io"].text().strip().lower()
         if ple:
             if ple not in ("direct", "ram"):
                 self._mark_bad(self.eng_edits["ple_io"])
-                raise ValueError(_("ple-io — это «direct» или «ram»."))
+                raise ValueError(_("err_ple_io"))
             engine["ple-io"] = ple
 
         cfg = read_config()
@@ -1558,11 +1558,11 @@ class MainWindow(QMainWindow):
         try:
             cfg = self._collect()
         except ValueError as e:
-            QMessageBox.critical(self, _("Ошибка конфига"), str(e))
+            QMessageBox.critical(self, _("cfg_error_title"), str(e))
             return None
         self._persist(cfg)
         if not quiet:
-            self.toast(_("Конфиг сохранён."))
+            self.toast(_("cfg_saved"))
         return cfg
 
     def _persist(self, cfg: dict) -> None:
@@ -1654,8 +1654,8 @@ class MainWindow(QMainWindow):
     def _start(self, auto: bool = False) -> None:
         def complain(msg: str) -> None:
             if auto:
-                self._log(_("Запуск отменён: {msg}", msg=msg))
-                self._notify(_("Сервер не запущен: {msg}", msg=msg))
+                self._log(_("start_cancelled", msg=msg))
+                self._notify(_("server_not_started", msg=msg))
             else:
                 QMessageBox.critical(self, "Basalt Manager", msg)
 
@@ -1665,28 +1665,27 @@ class MainWindow(QMainWindow):
         off = self._models_off()
         enabled = [m for m in cfg["models"] if str(m.get("model", "")) not in off]
         if not enabled:
-            complain(_("Все модели сняты галочками — включи хотя бы одну (вкладка «Модели»)."))
+            complain(_("all_models_off"))
             return
         server = cfg["server"]
         port = server["port"]
         if port_busy(port):
             if not auto:
                 QMessageBox.information(self, "Basalt Manager",
-                                        _("Порт {port} уже занят — похоже, сервер уже работает.",
+                                        _("port_busy",
                                           port=port))
             return
         key = self.key_edit.text().strip()
         if server["host"] not in LOOPBACK and not key:
             if auto:
-                complain(_("адрес 0.0.0.0 без API-ключа — доступ из сети небезопасен."))
+                complain(_("warn_no_key"))
                 return
-            ans = QMessageBox.question(self, _("Без ключа"),
-                                       _("Сервер будет доступен из сети БЕЗ API-ключа.\n"
-                                         "Всё равно запустить?"))
+            ans = QMessageBox.question(self, _("no_key_title"),
+                                       _("confirm_no_key"))
             if ans != QMessageBox.StandardButton.Yes:
                 return
         if not ENGINE_BIN.exists():
-            complain(_("не найден движок: {bin}", bin=ENGINE_BIN))
+            complain(_("err_engine_missing", bin=ENGINE_BIN))
             return
         try:
             py = server_python()
@@ -1705,7 +1704,7 @@ class MainWindow(QMainWindow):
                     json.dump(rcfg, f, ensure_ascii=False, indent=2)
                     f.write("\n")
             except OSError as e:
-                complain(_("не удалось записать конфиг запуска: {err}", err=e))
+                complain(_("runtime_cfg_write_err", err=e))
                 return
         cmd = [py, "-m", "serve.server", "--engine-bin", str(ENGINE_BIN),
                "--config", str(config_arg)]
@@ -1721,14 +1720,14 @@ class MainWindow(QMainWindow):
                 stdin=subprocess.DEVNULL, text=True, encoding="utf-8",
                 errors="replace", creationflags=flags)
         except OSError as e:
-            complain(_("не удалось запустить сервер: {err}", err=e))
+            complain(_("err_start_server", err=e))
             return
         self._intentional_stop = False
         self._ready_notified = False
         self._log(f"$ {' '.join(cmd)}")
         if auto:
-            self._log(_("Авто-перезапуск сервера..."))
-        self.toast(_("Сервер запускается на порту {port}...", port=port))
+            self._log(_("auto_restarting"))
+        self.toast(_("starting_port", port=port))
         threading.Thread(target=self._pump_stdout, daemon=True).start()
 
     def _stop(self, confirm: bool = True) -> bool:
@@ -1738,19 +1737,19 @@ class MainWindow(QMainWindow):
         if pid is None:
             if confirm:
                 QMessageBox.information(self, "Basalt Manager",
-                                        _("Сервер на порту {port} не найден.", port=port))
+                                        _("server_not_found", port=port))
             return False
         if confirm:
-            ans = QMessageBox.question(self, _("Остановить сервер"),
-                                       _("Остановить сервер Basalt (PID {pid})?", pid=pid))
+            ans = QMessageBox.question(self, _("stop_server"),
+                                       _("confirm_stop", pid=pid))
             if ans != QMessageBox.StandardButton.Yes:
                 return False
         self._intentional_stop = True
         subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"],
                        capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
         self._managed_proc = None
-        self._log(_("Сервер остановлен пользователем."))
-        self._notify(_("Сервер остановлен."))
+        self._log(_("stopped_by_user"))
+        self._notify(_("server_stopped"))
         return True
 
     def _watch_server(self) -> None:
@@ -1762,18 +1761,18 @@ class MainWindow(QMainWindow):
         if code is None:
             return
         self._managed_proc = None
-        self._log(_("Сервер завершился, код {code}.", code=code))
+        self._log(_("server_exited", code=code))
         if self.act_ar.isChecked() and not self._restart_pending:
             self._restart_pending = True
-            self._notify(_("Сервер упал (код {code}). Перезапуск через 3 с...", code=code))
+            self._notify(_("server_crashed", code=code))
             QTimer.singleShot(3000, self._auto_restart)
         else:
-            self._notify(_("Сервер завершился с кодом {code}.", code=code))
+            self._notify(_("server_exit_code", code=code))
 
     def _auto_restart(self) -> None:
         self._restart_pending = False
         if port_busy(self._current_port()):
-            self._log(_("Порт занят — авто-перезапуск пропущен."))
+            self._log(_("restart_skipped"))
             return
         self._start(auto=True)
 
@@ -1798,7 +1797,7 @@ class MainWindow(QMainWindow):
                 self.log_queue.put(line.rstrip("\r\n"))
         except (OSError, ValueError):
             pass
-        self.log_queue.put(_("[вывод сервера завершён]"))
+        self.log_queue.put(_("log_done"))
 
     def _pump_logs(self) -> None:
         """Перекладывает строки из очереди в буфер и окно лога (поток интерфейса)."""
@@ -1827,7 +1826,7 @@ class MainWindow(QMainWindow):
             return
         dlg = QDialog(self)
         dlg.setObjectName("logDialog")
-        dlg.setWindowTitle(_("Лог сервера"))
+        dlg.setWindowTitle(_("server_log"))
         dlg.resize(760, 420)
         dlg.setAttribute(Qt.WA_DeleteOnClose, True)
         lay = QVBoxLayout(dlg)
@@ -1839,13 +1838,13 @@ class MainWindow(QMainWindow):
         self.log_text.setMaximumBlockCount(LOG_MAX_LINES)
         lay.addWidget(self.log_text, 1)
         btns = QHBoxLayout()
-        clr = QPushButton(_("Очистить"))
+        clr = QPushButton(_("clear"))
         clr.setObjectName("ghostBtn")
         clr.clicked.connect(self._clear_log)
-        cp = QPushButton(_("Копировать всё"))
+        cp = QPushButton(_("copy_all"))
         cp.setObjectName("ghostBtn")
         cp.clicked.connect(self._copy_log)
-        close = QPushButton(_("Закрыть"))
+        close = QPushButton(_("close"))
         close.setObjectName("ghostBtn")
         close.clicked.connect(dlg.close)
         btns.addWidget(clr)
@@ -1859,7 +1858,7 @@ class MainWindow(QMainWindow):
             self.log_text.appendPlainText("\n".join(self.log_lines))
         if self._managed_proc is None:
             self.log_text.appendPlainText(
-                _("(здесь виден вывод только сервера, запущенного из менеджера)"))
+                _("log_empty_hint"))
         dlg.show()
 
     def _log_closed(self) -> None:
@@ -1873,7 +1872,7 @@ class MainWindow(QMainWindow):
 
     def _copy_log(self) -> None:
         QApplication.clipboard().setText("\n".join(self.log_lines))
-        self.toast(_("Лог скопирован в буфер обмена."))
+        self.toast(_("log_copied"))
 
     # ---------- проверка API ----------
 
@@ -1882,7 +1881,7 @@ class MainWindow(QMainWindow):
             return
         self._api_checking = True
         self.api_btn.setEnabled(False)
-        self.api_btn.setText(_("Проверяю..."))
+        self.api_btn.setText(_("checking"))
         port = self._current_port()
         key = self.key_edit.text().strip()
         threading.Thread(target=self._api_check_worker, args=(port, key),
@@ -1905,26 +1904,25 @@ class MainWindow(QMainWindow):
                 http_json(base + "/v1/chat/completions", headers,
                           payload=payload, timeout=180)
                 ms2 = (time.perf_counter() - t1) * 1000
-                msg = _("API OK: /v1/models — {ms1} мс; модели: {models}; "
-                        "генерация «{model}» — {ms2} мс",
+                msg = _("api_ok",
                         ms1=f"{ms1:.0f}", models=", ".join(models),
                         model=models[0], ms2=f"{ms2:.0f}")
             else:
-                msg = _("API OK: /v1/models — {ms1} мс, но список моделей пуст",
+                msg = _("api_ok_empty",
                         ms1=f"{ms1:.0f}")
         except urllib.error.HTTPError as e:
-            msg = _("API: HTTP {code} — {reason}. Проверь API-ключ и адрес.",
+            msg = _("api_http_error",
                     code=e.code, reason=e.reason)
         except OSError as e:
-            msg = _("API: сервер не отвечает ({err}).", err=e)
+            msg = _("api_no_response", err=e)
         except ValueError as e:
-            msg = _("API: некорректный ответ сервера ({err}).", err=e)
+            msg = _("api_bad_response", err=e)
         self.bridge.api_done.emit(msg)
 
     def _api_check_done(self, msg: str) -> None:
         self._api_checking = False
         self.api_btn.setEnabled(True)
-        self.api_btn.setText(_("Проверить API   Ctrl+P"))
+        self.api_btn.setText(_("check_api_ctrl_p"))
         self._log(msg)
         self.toast(msg)
 
@@ -1932,7 +1930,7 @@ class MainWindow(QMainWindow):
 
     def firewall(self) -> None:
         if sys.platform != "win32":
-            QMessageBox.information(self, "Firewall", _("Доступно только в Windows."))
+            QMessageBox.information(self, "Firewall", _("windows_only"))
             return
         port = self._current_port()
         if self._fw_state == "checking":
@@ -1943,14 +1941,11 @@ class MainWindow(QMainWindow):
             self._fw_check_request()
             return
         if self._fw_state == "exists":
-            self.toast(_("Правило брандмауэра для порта {port}/TCP уже есть — "
-                         "открывать не нужно.", port=port))
+            self.toast(_("fw_exists_toast", port=port))
             return
         ans = QMessageBox.question(
             self, "Firewall",
-            _("Открыть порт {port}/TCP в брандмауэре?\n"
-              "Потребуются права администратора (окно UAC).\n"
-              "Нужно, чтобы другие ПК сети могли подключиться к серверу.",
+            _("confirm_fw_open",
               port=port))
         if ans != QMessageBox.StandardButton.Yes:
             return
@@ -2053,26 +2048,24 @@ class MainWindow(QMainWindow):
             self.fw_btn.style().unpolish(self.fw_btn)
             self.fw_btn.style().polish(self.fw_btn)
         if state == "checking":
-            self.fw_btn.setText(_("Firewall: проверка…"))
+            self.fw_btn.setText(_("fw_checking"))
             self.fw_btn.setEnabled(False)
-            self.fw_btn.setToolTip(_("Проверяю правило брандмауэра для текущего порта…"))
+            self.fw_btn.setToolTip(_("fw_checking_hint"))
         elif state == "exists":
-            self.fw_btn.setText(_("Firewall: правило есть"))
+            self.fw_btn.setText(_("fw_rule_exists"))
             self.fw_btn.setEnabled(True)
             self.fw_btn.setToolTip(
-                _("Входящее правило Allow для порта {port}/TCP уже есть — "
-                  "другой ПК сможет достучаться.", port=self._fw_checked_port))
+                _("fw_rule_ok", port=self._fw_checked_port))
         elif state == "missing":
-            self.fw_btn.setText(_("Firewall: открыть порт"))
+            self.fw_btn.setText(_("fw_open_port"))
             self.fw_btn.setEnabled(True)
             self.fw_btn.setToolTip(
-                _("Разрешающего правила для порта {port}/TCP нет. "
-                  "Нажми, чтобы создать (понадобится подтверждение UAC).",
+                _("fw_rule_missing",
                   port=self._fw_checked_port))
         else:
-            self.fw_btn.setText(_("Firewall: проверить"))
+            self.fw_btn.setText(_("fw_check"))
             self.fw_btn.setEnabled(True)
-            self.fw_btn.setToolTip(_("Проверить правило не удалось. Нажми, чтобы попробовать снова."))
+            self.fw_btn.setToolTip(_("fw_check_failed"))
 
     def _firewall_worker(self, port: int) -> None:
         tmp_dir = Path(tempfile.gettempdir()) / "basalt-manager"
@@ -2102,7 +2095,7 @@ class MainWindow(QMainWindow):
             ps1.write_text(script, encoding="utf-8")
         except OSError as e:
             self.bridge.firewall_done.emit(
-                _("error: не удалось подготовить скрипт: {err}", err=e), port)
+                _("err_fw_script", err=e), port)
             return
         try:
             out.unlink()
@@ -2115,12 +2108,12 @@ class MainWindow(QMainWindow):
                            capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW,
                            timeout=300)
         except (OSError, subprocess.TimeoutExpired):
-            result = _("error: не удалось выполнить повышенную команду")
+            result = _("err_fw_elevate")
         else:
             try:
-                result = out.read_text(encoding="utf-8-sig").strip() or _("error: пустой ответ")
+                result = out.read_text(encoding="utf-8-sig").strip() or _("err_fw_empty")
             except OSError:
-                result = _("error: результат не записан (отменено?)")
+                result = _("err_fw_no_result")
         finally:
             try:
                 ps1.unlink()
@@ -2130,12 +2123,12 @@ class MainWindow(QMainWindow):
 
     def _firewall_done(self, result: str, port: int) -> None:
         if result == "added":
-            self._notify(_("Порт {port} открыт в брандмауэре.", port=port))
+            self._notify(_("fw_opened", port=port))
         elif result == "exists":
-            self.toast(_("Правило для порта {port}/TCP уже есть.", port=port))
+            self.toast(_("fw_rule_exists_toast", port=port))
         else:
             QMessageBox.critical(self, "Firewall",
-                                 _("Не удалось настроить правило:\n{result}", result=result))
+                                 _("err_fw_rule", result=result))
             return
         self._fw_state = "exists"
         self._fw_checked_port = port
@@ -2146,14 +2139,14 @@ class MainWindow(QMainWindow):
     def _toggle_key(self) -> None:
         self.key_shown = not self.key_shown
         self.key_edit.setEchoMode(QLineEdit.Normal if self.key_shown else QLineEdit.Password)
-        self.key_show_btn.setText(_("Скрыть") if self.key_shown else _("Показать"))
+        self.key_show_btn.setText(_("hide") if self.key_shown else _("show"))
 
     def _copy_key(self) -> None:
         text = self.key_edit.text().strip()
         if not text:
             return
         QApplication.clipboard().setText(text)
-        self.toast(_("Ключ скопирован"))
+        self.toast(_("key_copied"))
 
     def _generate_key(self) -> None:
         self.key_edit.setText(secrets.token_hex(16))
@@ -2173,7 +2166,7 @@ class MainWindow(QMainWindow):
         host = ips[0] if ips else "127.0.0.1"
         url = f"http://{host}:{port}/v1"
         QApplication.clipboard().setText(url)
-        self.toast(_("Скопировано: {url}", url=url))
+        self.toast(_("copied_url", url=url))
 
     def toast(self, text: str) -> None:
         if self._toast is not None:
@@ -2239,12 +2232,11 @@ class MainWindow(QMainWindow):
             url += "?key=" + quote(key)         # вход по скану без ввода ключа
         matrix = self._qr_matrix(url)
         if matrix is None:
-            QMessageBox.information(self, "QR-код",
-                                    _("Для QR-кода нужен пакет qrcode.\n"
-                                      "Установи в сборочное окружение:  uv pip install qrcode"))
+            QMessageBox.information(self, _("qr_title"),
+                                    _("qr_package_missing"))
             return
         dlg = QDialog(self)
-        dlg.setWindowTitle(_("QR-код веб-морды"))
+        dlg.setWindowTitle(_("qr_webui"))
         dlg.setWindowModality(Qt.ApplicationModal)
         lay = QVBoxLayout(dlg)
         lay.setContentsMargins(20, 16, 20, 14)
@@ -2259,11 +2251,11 @@ class MainWindow(QMainWindow):
         url_lbl.setWordWrap(True)
         lay.addWidget(url_lbl)
         btns = QHBoxLayout()
-        save_btn = QPushButton(_("Сохранить PNG"))
+        save_btn = QPushButton(_("save_png"))
         save_btn.setObjectName("ghostBtn")
         save_btn.clicked.connect(lambda: self._save_qr_png(self._qr_pixmap(matrix, 12)))
         btns.addWidget(save_btn)
-        close_btn = QPushButton(_("Закрыть"))
+        close_btn = QPushButton(_("close"))
         close_btn.setObjectName("ghostBtn")
         close_btn.clicked.connect(dlg.accept)
         btns.addWidget(close_btn)
@@ -2271,15 +2263,15 @@ class MainWindow(QMainWindow):
         dlg.exec()
 
     def _save_qr_png(self, pm: QPixmap) -> None:
-        path, _flt = QFileDialog.getSaveFileName(self, _("Сохранить QR"),
+        path, _flt = QFileDialog.getSaveFileName(self, _("save_qr"),
                                                  "basalt-lan-qr.png", "PNG (*.png)")
         if not path:
             return
         try:
             pm.save(path, "PNG")
-            self.toast(_("QR сохранён: {path}", path=path))
+            self.toast(_("qr_saved", path=path))
         except (OSError, RuntimeError) as e:
-            QMessageBox.critical(self, "QR-код", _("Не удалось сохранить: {err}", err=e))
+            QMessageBox.critical(self, _("qr_title"), _("err_save", err=e))
 
     # ---------- трей ----------
 
@@ -2287,18 +2279,18 @@ class MainWindow(QMainWindow):
         if not QSystemTrayIcon.isSystemTrayAvailable():
             return
         menu = QMenu(self)
-        a_open = menu.addAction(_("Открыть"), self._tray_restore)
-        self._text_actions.append((a_open, "Открыть"))
+        a_open = menu.addAction(_("open"), self._tray_restore)
+        self._text_actions.append((a_open, "open"))
         menu.addSeparator()
-        self.tray_start_act = menu.addAction(_("Запустить сервер"), self.start)
-        self._text_actions.append((self.tray_start_act, "Запустить сервер"))
-        self.tray_stop_act = menu.addAction(_("Остановить сервер"), self.stop)
-        self._text_actions.append((self.tray_stop_act, "Остановить сервер"))
+        self.tray_start_act = menu.addAction(_("start_server"), self.start)
+        self._text_actions.append((self.tray_start_act, "start_server"))
+        self.tray_stop_act = menu.addAction(_("stop_server"), self.stop)
+        self._text_actions.append((self.tray_stop_act, "stop_server"))
         menu.addSeparator()
-        a_log = menu.addAction(_("Лог сервера"), self.open_log)
-        self._text_actions.append((a_log, "Лог сервера"))
-        a_quit = menu.addAction(_("Выход"), self.quit_app)
-        self._text_actions.append((a_quit, "Выход"))
+        a_log = menu.addAction(_("server_log"), self.open_log)
+        self._text_actions.append((a_log, "server_log"))
+        a_quit = menu.addAction(_("quit"), self.quit_app)
+        self._text_actions.append((a_quit, "quit"))
         menu.aboutToShow.connect(self._sync_tray_menu)
         self._tray = QSystemTrayIcon(self)
         self._tray.setToolTip("Basalt Manager")
@@ -2336,8 +2328,8 @@ class MainWindow(QMainWindow):
             return
         try:
             self._tray.setIcon(self._tray_pixmap(up))
-            self._tray.setToolTip(_("Basalt Manager — сервер работает") if up
-                                  else _("Basalt Manager — сервер не запущен"))
+            self._tray.setToolTip(_("tray_tooltip_up") if up
+                                  else _("tray_tooltip_down"))
         except RuntimeError:
             pass
         self._sync_tray_menu()
@@ -2478,8 +2470,8 @@ class MainWindow(QMainWindow):
             self.act_auto.blockSignals(True)
             self.act_auto.setChecked(not self.act_auto.isChecked())
             self.act_auto.blockSignals(False)
-            QMessageBox.critical(self, _("Автозапуск"),
-                                 _("Не удалось изменить автозапуск: {err}", err=e))
+            QMessageBox.critical(self, _("autostart_title"),
+                                 _("err_autostart", err=e))
 
     # ---------- обновление состояния ----------
 
@@ -2498,13 +2490,13 @@ class MainWindow(QMainWindow):
                 self._sync_lock()
                 if up and self._managed_proc is not None and not self._ready_notified:
                     self._ready_notified = True
-                    self._notify(_("Сервер запущен: {url}", url=url))
+                    self._notify(_("server_started_url", url=url))
             if up:
-                who = _("запущен менеджером") if self._managed_proc is not None else _("внешний")
-                state = _("Сервер работает на порту {port} ({who})", port=port, who=who)
+                who = _("started_by_manager") if self._managed_proc is not None else _("external")
+                state = _("status_running", port=port, who=who)
                 dot = theme.current()["ok"]
             else:
-                state = _("Сервер не запущен")
+                state = _("status_stopped")
                 dot = theme.current()["bad"]      # красный — сервер не запущен
             self.status_dot.setText("●")
             self.status_dot.setStyleSheet(f"color: {dot};")
@@ -2551,10 +2543,8 @@ class MainWindow(QMainWindow):
 
     def show_about(self) -> None:
         QMessageBox.about(
-            self, _("О программе"),
-            _("<b>Basalt Manager</b> v{ver}<br>Конфигуратор и лаунчер сервера Basalt.<br><br>"
-              "Конфиг: <code>{config}</code><br>Ключ: <code>{key}</code><br><br>"
-              "Интерфейс: PySide6 (Qt).",
+            self, _("about"),
+            _("about_text",
               ver=APP_VERSION, config=CONFIG_PATH, key=KEY_PATH))
 
 
