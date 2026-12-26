@@ -86,6 +86,7 @@ RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 AUTOSTART_NAME = "BasaltManager"
 MUTEX_NAME = "Local\\BasaltManager.SingleInstance"
 LOG_MAX_LINES = 5000
+APP_VERSION = "1.0.0"                # версия для «О программе» и тегов релиза
 
 # разделы боковой панели (activity bar): (ключ, подпись, иконка)
 SECTIONS = (
@@ -432,12 +433,12 @@ TR: dict[str, dict[str, str]] = {
             "Server running on port {port} ({who})",
         "Сервер не запущен": "Server not running",
         "Сервер запущен: {url}": "Server started: {url}",
-        "<b>Basalt Manager</b><br>"
+        "<b>Basalt Manager</b> v{ver}<br>"
         "Конфигуратор и лаунчер сервера Basalt.<br><br>"
         "Конфиг: <code>{config}</code><br>"
         "Ключ: <code>{key}</code><br><br>"
         "Интерфейс: PySide6 (Qt).":
-            "<b>Basalt Manager</b><br>"
+            "<b>Basalt Manager</b> v{ver}<br>"
             "Configurator and launcher for the Basalt server.<br><br>"
             "Config: <code>{config}</code><br>"
             "Key: <code>{key}</code><br><br>"
@@ -688,12 +689,12 @@ TR: dict[str, dict[str, str]] = {
             "El servidor funciona en el puerto {port} ({who})",
         "Сервер не запущен": "Servidor no iniciado",
         "Сервер запущен: {url}": "Servidor iniciado: {url}",
-        "<b>Basalt Manager</b><br>"
+        "<b>Basalt Manager</b> v{ver}<br>"
         "Конфигуратор и лаунчер сервера Basalt.<br><br>"
         "Конфиг: <code>{config}</code><br>"
         "Ключ: <code>{key}</code><br><br>"
         "Интерфейс: PySide6 (Qt).":
-            "<b>Basalt Manager</b><br>"
+            "<b>Basalt Manager</b> v{ver}<br>"
             "Configurador y lanzador del servidor Basalt.<br><br>"
             "Config: <code>{config}</code><br>"
             "Clave: <code>{key}</code><br><br>"
@@ -875,7 +876,7 @@ TR: dict[str, dict[str, str]] = {
         "Сервер работает на порту {port} ({who})": "服务器正在端口 {port} 上运行（{who}）",
         "Сервер не запущен": "服务器未运行",
         "Сервер запущен: {url}": "服务器已启动：{url}",
-        "<b>Basalt Manager</b><br>Конфигуратор и лаунчер сервера Basalt.<br><br>Конфиг: <code>{config}</code><br>Ключ: <code>{key}</code><br><br>Интерфейс: PySide6 (Qt).": "<b>Basalt Manager</b><br>Basalt 服务器的配置器和启动器。<br><br>配置：<code>{config}</code><br>密钥：<code>{key}</code><br><br>界面：PySide6 (Qt)。",
+        "<b>Basalt Manager</b> v{ver}<br>Конфигуратор и лаунчер сервера Basalt.<br><br>Конфиг: <code>{config}</code><br>Ключ: <code>{key}</code><br><br>Интерфейс: PySide6 (Qt).": "<b>Basalt Manager</b> v{ver}<br>Basalt 服务器的配置器和启动器。<br><br>配置：<code>{config}</code><br>密钥：<code>{key}</code><br><br>界面：PySide6 (Qt)。",
         "(по умолчанию)": "（默认）",
         "Папка models/: найдено файлов: {n}.": "models/ 文件夹：找到 {n} 个文件。",
         "Автозапуск": "自动启动",
@@ -1054,7 +1055,7 @@ TR: dict[str, dict[str, str]] = {
         "Сервер работает на порту {port} ({who})": "सर्वर पोर्ट {port} पर चल रहा है ({who})",
         "Сервер не запущен": "सर्वर नहीं चल रहा",
         "Сервер запущен: {url}": "सर्वर चालू: {url}",
-        "<b>Basalt Manager</b><br>Конфигуратор и лаунчер сервера Basalt.<br><br>Конфиг: <code>{config}</code><br>Ключ: <code>{key}</code><br><br>Интерфейс: PySide6 (Qt).": "<b>Basalt Manager</b><br>Basalt सर्वर का कॉन्फ़िगुरेटर और लॉन्चर।<br><br>कॉन्फ़िग: <code>{config}</code><br>कुंजी: <code>{key}</code><br><br>इंटरफ़ेस: PySide6 (Qt)।",
+        "<b>Basalt Manager</b> v{ver}<br>Конфигуратор и лаунчер сервера Basalt.<br><br>Конфиг: <code>{config}</code><br>Ключ: <code>{key}</code><br><br>Интерфейс: PySide6 (Qt).": "<b>Basalt Manager</b> v{ver}<br>Basalt सर्वर का कॉन्फ़िगुरेटर और लॉन्चर।<br><br>कॉन्फ़िग: <code>{config}</code><br>कुंजी: <code>{key}</code><br><br>इंटरफ़ेस: PySide6 (Qt)।",
         "(по умолчанию)": "(डिफ़ॉल्ट)",
         "Папка models/: найдено файлов: {n}.": "models/ फ़ोल्डर: {n} फ़ाइलें मिलीं।",
         "Автозапуск": "ऑटोस्टार्ट",
@@ -1233,7 +1234,7 @@ TR: dict[str, dict[str, str]] = {
         "Сервер работает на порту {port} ({who})": "الخادم يعمل على المنفذ {port} ({who})",
         "Сервер не запущен": "الخادم متوقف",
         "Сервер запущен: {url}": "تم تشغيل الخادم: {url}",
-        "<b>Basalt Manager</b><br>Конфигуратор и лаунчер сервера Basalt.<br><br>Конфиг: <code>{config}</code><br>Ключ: <code>{key}</code><br><br>Интерфейс: PySide6 (Qt).": "<b>Basalt Manager</b><br>مهيئ ومشغّل خادم Basalt.<br><br>التهيئة: <code>{config}</code><br>المفتاح: <code>{key}</code><br><br>الواجهة: PySide6 (Qt).",
+        "<b>Basalt Manager</b> v{ver}<br>Конфигуратор и лаунчер сервера Basalt.<br><br>Конфиг: <code>{config}</code><br>Ключ: <code>{key}</code><br><br>Интерфейс: PySide6 (Qt).": "<b>Basalt Manager</b> v{ver}<br>مهيئ ومشغّل خادم Basalt.<br><br>التهيئة: <code>{config}</code><br>المفتاح: <code>{key}</code><br><br>الواجهة: PySide6 (Qt).",
         "(по умолчанию)": "(افتراضي)",
         "Папка models/: найдено файлов: {n}.": "مجلد models/: تم العثور على {n} ملفات.",
         "Автозапуск": "التشغيل التلقائي",
@@ -1413,7 +1414,7 @@ TR: dict[str, dict[str, str]] = {
         "Сервер работает на порту {port} ({who})": "Le serveur fonctionne sur le port {port} ({who})",
         "Сервер не запущен": "Le serveur n'est pas lancé",
         "Сервер запущен: {url}": "Serveur démarré : {url}",
-        "<b>Basalt Manager</b><br>Конфигуратор и лаунчер сервера Basalt.<br><br>Конфиг: <code>{config}</code><br>Ключ: <code>{key}</code><br><br>Интерфейс: PySide6 (Qt).": "<b>Basalt Manager</b><br>Configurateur et lanceur du serveur Basalt.<br><br>Config : <code>{config}</code><br>Clé : <code>{key}</code><br><br>Interface : PySide6 (Qt).",
+        "<b>Basalt Manager</b> v{ver}<br>Конфигуратор и лаунчер сервера Basalt.<br><br>Конфиг: <code>{config}</code><br>Ключ: <code>{key}</code><br><br>Интерфейс: PySide6 (Qt).": "<b>Basalt Manager</b> v{ver}<br>Configurateur et lanceur du serveur Basalt.<br><br>Config : <code>{config}</code><br>Clé : <code>{key}</code><br><br>Interface : PySide6 (Qt).",
         "(по умолчанию)": "(par défaut)",
         "Папка models/: найдено файлов: {n}.": "Dossier models/ : {n} fichiers trouvés.",
         "Автозапуск": "Démarrage automatique",
@@ -1593,7 +1594,7 @@ TR: dict[str, dict[str, str]] = {
         "Сервер работает на порту {port} ({who})": "O servidor está rodando na porta {port} ({who})",
         "Сервер не запущен": "Servidor não iniciado",
         "Сервер запущен: {url}": "Servidor iniciado: {url}",
-        "<b>Basalt Manager</b><br>Конфигуратор и лаунчер сервера Basalt.<br><br>Конфиг: <code>{config}</code><br>Ключ: <code>{key}</code><br><br>Интерфейс: PySide6 (Qt).": "<b>Basalt Manager</b><br>Configurador e lançador do servidor Basalt.<br><br>Config: <code>{config}</code><br>Chave: <code>{key}</code><br><br>Interface: PySide6 (Qt).",
+        "<b>Basalt Manager</b> v{ver}<br>Конфигуратор и лаунчер сервера Basalt.<br><br>Конфиг: <code>{config}</code><br>Ключ: <code>{key}</code><br><br>Интерфейс: PySide6 (Qt).": "<b>Basalt Manager</b> v{ver}<br>Configurador e lançador do servidor Basalt.<br><br>Config: <code>{config}</code><br>Chave: <code>{key}</code><br><br>Interface: PySide6 (Qt).",
         "(по умолчанию)": "(padrão)",
         "Папка models/: найдено файлов: {n}.": "Pasta models/: {n} arquivos encontrados.",
         "Автозапуск": "Inicialização automática",
@@ -1773,7 +1774,7 @@ TR: dict[str, dict[str, str]] = {
         "Сервер работает на порту {port} ({who})": "Server läuft auf Port {port} ({who})",
         "Сервер не запущен": "Server läuft nicht",
         "Сервер запущен: {url}": "Server gestartet: {url}",
-        "<b>Basalt Manager</b><br>Конфигуратор и лаунчер сервера Basalt.<br><br>Конфиг: <code>{config}</code><br>Ключ: <code>{key}</code><br><br>Интерфейс: PySide6 (Qt).": "<b>Basalt Manager</b><br>Configurator und Launcher für den Basalt-Server.<br><br>Config: <code>{config}</code><br>Schlüssel: <code>{key}</code><br><br>Benutzeroberfläche: PySide6 (Qt).",
+        "<b>Basalt Manager</b> v{ver}<br>Конфигуратор и лаунчер сервера Basalt.<br><br>Конфиг: <code>{config}</code><br>Ключ: <code>{key}</code><br><br>Интерфейс: PySide6 (Qt).": "<b>Basalt Manager</b> v{ver}<br>Configurator und Launcher für den Basalt-Server.<br><br>Config: <code>{config}</code><br>Schlüssel: <code>{key}</code><br><br>Benutzeroberfläche: PySide6 (Qt).",
         "(по умолчанию)": "(Standard)",
         "Папка models/: найдено файлов: {n}.": "models/-Ordner: {n} Dateien gefunden.",
         "Автозапуск": "Autostart",
@@ -4184,7 +4185,7 @@ class MainWindow(QMainWindow):
                 dot = _THEME["ok"]
             else:
                 state = _("Сервер не запущен")
-                dot = _THEME["off"]
+                dot = _THEME["bad"]      # красный — сервер не запущен
             self.status_dot.setText("●")
             self.status_dot.setStyleSheet(f"color: {dot};")
             self.status_text.setText(state)
@@ -4231,10 +4232,10 @@ class MainWindow(QMainWindow):
     def show_about(self) -> None:
         QMessageBox.about(
             self, _("О программе"),
-            _("<b>Basalt Manager</b><br>Конфигуратор и лаунчер сервера Basalt.<br><br>"
+            _("<b>Basalt Manager</b> v{ver}<br>Конфигуратор и лаунчер сервера Basalt.<br><br>"
               "Конфиг: <code>{config}</code><br>Ключ: <code>{key}</code><br><br>"
               "Интерфейс: PySide6 (Qt).",
-              config=CONFIG_PATH, key=KEY_PATH))
+              ver=APP_VERSION, config=CONFIG_PATH, key=KEY_PATH))
 
 
 def _qpalette(t: dict) -> QPalette:
