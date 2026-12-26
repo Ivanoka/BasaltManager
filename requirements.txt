@@ -1,0 +1,6 @@
+# Runtime dependencies
+PySide6>=6.6,<7
+qrcode>=7.4
+
+# Optional: only needed to build the standalone executable
+pyinstaller>=6.0
