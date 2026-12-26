@@ -1,17 +1,17 @@
-﻿"""Basalt Manager — конфигуратор и лаунчер сервера Basalt.
+﻿"""Basalt Manager — configurator and launcher for the Basalt server.
 
-Интерфейс на PySide6 (Qt): нативные меню, боковая панель разделов (activity
-bar), статус-бар, тосты, темы в духе VSCode/OpenCode (светлая/тёмная/авто),
-строка заголовка Windows под цвет темы. Вся прикладная логика прежняя: управление
-basalt_config.json (секция server, engine, список моделей) и API-ключом
-(basalt-api-key.txt, передаётся через --api-key-file), запуск/остановка
-сервера с живым логом, проверка API, LAN-адреса и QR-код, firewall,
-автосохранение конфига при изменениях, авто-перезапуск при падении,
-значок в трее и автозапуск при включении ПК.
+PySide6 (Qt) UI: native menus, a sections side bar (activity
+bar), status bar, toasts, VSCode/OpenCode-style themes (light/dark/auto),
+Windows title bar tinted to the theme. The application logic is unchanged:
+managing basalt_config.json (server section, engine, model list) and the API key
+(basalt-api-key.txt, passed via --api-key-file), starting/stopping
+the server with a live log, API check, LAN addresses and QR code, firewall,
+config auto-save on changes, auto-restart on crash, tray icon and
+autostart when the PC boots.
 
-Windows. Запуск:  basalt-manager.exe  |  python basalt_manager.py
-Для работы нужен PySide6; для QR-кода — пакет qrcode (без него программа
-работает, но кнопка QR недоступна).
+Windows. Run:  basalt-manager.exe  |  python basalt_manager.py
+PySide6 is required; the QR code needs the qrcode package (without it the app
+works, but the QR button is disabled).
 """
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ from urllib.parse import quote
 
 try:
     import winreg
-except ImportError:                                    # не-Windows: автозапуск недоступен
+except ImportError:                                    # non-Windows: autostart unavailable
     winreg = None
 
 try:
@@ -63,7 +63,7 @@ from localization import (LANG_NAMES, _, current_lang, detect_language,
                           set_language)
 import theme
 
-if getattr(sys, "frozen", False):                      # exe: конфиги ищем рядом с exe
+if getattr(sys, "frozen", False):                      # exe: look for configs next to the exe
     BASE_DIR = Path(sys.executable).resolve().parent
 else:
     BASE_DIR = Path(__file__).resolve().parent
@@ -74,8 +74,8 @@ PREF_PATH = BASE_DIR / "basalt_manager.json"
 RESTORE_FLAG_PATH = BASE_DIR / "basalt_manager.restore"
 MODELS_DIR = BASE_DIR / "models"
 ENGINE_BIN = BASE_DIR / "bin" / "basalt.exe"
-# Иконка окна: в exe она вшита в бандл при сборке (--add-data), при запуске
-# из исходников берётся рядом со скриптом.
+# Window icon: in the exe it is embedded into the bundle at build time (--add-data);
+# when running from sources it is taken next to the script.
 if getattr(sys, "frozen", False):
     ICON_PATH = Path(getattr(sys, "_MEIPASS", str(BASE_DIR))) / "basalt_manager.ico"
 else:
@@ -83,15 +83,15 @@ else:
 
 HOST_CHOICES = ("127.0.0.1", "0.0.0.0")
 KV_CHOICES = ("fp16", "int8", "nvfp4", "k8v4", "k8v5")
-KV_DEFAULT_LABEL = "kv_default"     # пункт «ключ kv не записывать»
+KV_DEFAULT_LABEL = "kv_default"     # the "don't write the kv key" item
 LOOPBACK = ("127.0.0.1", "localhost", "::1")
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 AUTOSTART_NAME = "BasaltManager"
 MUTEX_NAME = "Local\\BasaltManager.SingleInstance"
 LOG_MAX_LINES = 5000
-APP_VERSION = "1.0.0"                # версия для «О программе» и тегов релиза
+APP_VERSION = "1.0.0"                # version for About and release tags
 
-# разделы боковой панели (activity bar): (ключ, подпись, иконка)
+# activity bar sections: (key, label, icon)
 SECTIONS = (
     ("server", "server", "server"),
     ("models", "models", "models"),
@@ -99,14 +99,14 @@ SECTIONS = (
     ("network", "network", "network"),
 )
 
-# пункты меню «Вид» — режим темы (код, исходный текст)
+# "View" menu theme items (mode code, label key)
 THEME_MENU_ITEMS = (
     ("auto", "theme_auto"),
     ("light", "theme_light"),
     ("dark", "theme_dark"),
 )
 
-# поле формы -> ключ в секции "engine" конфига
+# form field -> "engine" config section key
 ENGINE_KEYS = {
     "max_running": "max-running",
     "idle_unload": "idle-unload",
@@ -120,7 +120,7 @@ ENGINE_KEYS = {
     "ple_io": "ple-io",
 }
 
-# поле формы движка -> (ключ конфига, короткое имя, описание для подсказки)
+# engine form field -> (config key, short label, tooltip description)
 ENG_FIELDS = (
     ("max_running", "max_running",
      "desc_max_running"),
@@ -146,7 +146,7 @@ ENG_FIELDS = (
 
 
 def windows_dark() -> bool:
-    """Тёмная ли тема оформления в Windows (AppsUseLightTheme: 0 = тёмная)."""
+    """Whether the Windows theme is dark (AppsUseLightTheme: 0 = dark)."""
     if winreg is None:
         return False
     try:
@@ -160,7 +160,7 @@ def windows_dark() -> bool:
 
 
 class _WinMsg(ctypes.Structure):
-    """Заголовок сообщения Windows (MSG) для nativeEventFilter."""
+    """Windows message title (MSG) for nativeEventFilter."""
     _fields_ = [
         ("hwnd", ctypes.c_void_p),
         ("message", ctypes.c_uint),
@@ -173,7 +173,7 @@ class _WinMsg(ctypes.Structure):
 
 
 def read_config() -> dict:
-    """Конфиг как есть; при любой проблеме — пустая заготовка."""
+    """The config as-is; on any problem — an empty template."""
     try:
         with open(CONFIG_PATH, encoding="utf-8") as f:
             data = json.load(f)
@@ -185,7 +185,7 @@ def read_config() -> dict:
 
 
 def lan_ips() -> list[str]:
-    """Не-loopback IPv4-адреса этого ПК (как security.lan_addresses в самом Basalt)."""
+    """Non-loopback IPv4 addresses of this PC (like security.lan_addresses in Basalt itself)."""
     ips: list[str] = []
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
@@ -212,7 +212,7 @@ def port_busy(port: int) -> bool:
 
 
 def server_pid(port: int) -> int | None:
-    """PID процесса Basalt-сервера, слушающего этот порт, если он есть."""
+    """PID of the Basalt server process listening on this port, if any."""
     script = (
         "$c = Get-NetTCPConnection -LocalPort %d -State Listen -ErrorAction SilentlyContinue |"
         " Select-Object -ExpandProperty OwningProcess -Unique;"
@@ -239,7 +239,7 @@ def write_key(key: str) -> None:
 
 
 def server_python() -> str:
-    """Путь к python.exe для запуска сервера Basalt."""
+    """Path to python.exe for launching the Basalt server."""
     if getattr(sys, "frozen", False):
         candidate = BASE_DIR / ".venv" / "Scripts" / "python.exe"
         if not candidate.exists():
@@ -273,7 +273,7 @@ def write_prefs(prefs: dict) -> None:
 
 
 def autostart_command() -> str:
-    """Команда для ключа автозапуска: сам exe, либо pythonw + скрипт."""
+    """Command for the autostart entry: the exe itself, or pythonw + script."""
     if getattr(sys, "frozen", False):
         return f'"{sys.executable}"'
     exe = Path(sys.executable)
@@ -308,11 +308,11 @@ def set_autostart(enable: bool) -> None:
                 pass
 
 
-_instance_mutex = None  # дескриптор; храним, чтобы мьютекс не уничтожился
+_instance_mutex = None  # handle; kept so the mutex is not destroyed
 
 
 def acquire_single_instance() -> bool:
-    """True, если мы единственный экземпляр; False — копия уже работает."""
+    """True if we are the only instance; False — another copy is already running."""
     if sys.platform != "win32":
         return True
     global _instance_mutex
@@ -327,7 +327,7 @@ def acquire_single_instance() -> bool:
 
 
 def signal_running_instance() -> None:
-    """Просит работающий экземпляр показать окно (заметит в течение секунды)."""
+    """Asks the running instance to show its window (visible within a second)."""
     try:
         RESTORE_FLAG_PATH.write_text("restore\n", encoding="utf-8")
     except OSError:
@@ -343,7 +343,7 @@ def clear_restore_flag() -> None:
 
 def http_json(url: str, headers: dict | None = None, payload: dict | None = None,
               timeout: float = 10) -> tuple[int, dict]:
-    """GET/POST JSON с таймаутом; бросает HTTPError/OSError при проблеме."""
+    """GET/POST JSON with timeout; raises HTTPError/OSError on failure."""
     data = json.dumps(payload).encode("utf-8") if payload is not None else None
     req_headers = {"Content-Type": "application/json"}
     if headers:
@@ -360,7 +360,7 @@ def http_json(url: str, headers: dict | None = None, payload: dict | None = None
 
 
 def _icon_pixmap(kind: str, size: int, color: str) -> QPixmap:
-    """Рисует иконку раздела 24x24 (масштабируется до size) цветом color."""
+    """Draws a 24x24 section icon (scaled to size) in the given color."""
     pm = QPixmap(size, size)
     pm.fill(Qt.transparent)
     p = QPainter(pm)
@@ -373,24 +373,24 @@ def _icon_pixmap(kind: str, size: int, color: str) -> QPixmap:
     pen.setJoinStyle(Qt.RoundJoin)
     p.setPen(pen)
     p.setBrush(Qt.NoBrush)
-    if kind == "server":                       # два юнита с индикаторами
+    if kind == "server":                       # two units with indicators
         p.drawRoundedRect(QRectF(3, 4, 18, 7), 2, 2)
         p.drawRoundedRect(QRectF(3, 13, 18, 7), 2, 2)
         p.setPen(Qt.NoPen)
         p.setBrush(col)
         p.drawEllipse(QRectF(5.5, 6.5, 3, 3))
         p.drawEllipse(QRectF(5.5, 15.5, 3, 3))
-    elif kind == "models":                     # сетка 2x2
+    elif kind == "models":                     # 2x2 grid
         for x, y in ((3, 3), (13, 3), (3, 13), (13, 13)):
             p.drawRoundedRect(QRectF(x, y, 8, 8), 1.5, 1.5)
-    elif kind == "engine":                     # ползунки настроек
+    elif kind == "engine":                     # settings sliders
         for y, kx in ((6, 8), (12, 16), (18, 10)):
             p.drawLine(QPointF(3, y), QPointF(21, y))
             p.setPen(Qt.NoPen)
             p.setBrush(col)
             p.drawEllipse(QRectF(kx - 2.6, y - 2.6, 5.2, 5.2))
             p.setPen(pen)
-    else:                                      # глобус
+    else:                                      # globe
         p.drawEllipse(QRectF(3, 3, 18, 18))
         p.drawEllipse(QRectF(8.5, 3, 7, 18))
         p.drawLine(QPointF(3, 12), QPointF(21, 12))
@@ -399,7 +399,7 @@ def _icon_pixmap(kind: str, size: int, color: str) -> QPixmap:
 
 
 class Toast(QWidget):
-    """Всплывающее сообщение в правом нижнем углу главного окна."""
+    """Toast message in the bottom-right corner of the main window."""
 
     def __init__(self, window: QMainWindow, text: str) -> None:
         super().__init__(window, Qt.Tool | Qt.FramelessWindowHint
@@ -428,14 +428,14 @@ class Toast(QWidget):
 
 
 class Bridge(QObject):
-    """Доставляет результаты фоновых потоков в поток интерфейса."""
+    """Delivers background-thread results to the UI thread."""
     api_done = Signal(str)
     firewall_done = Signal(str, int)
     firewall_check_done = Signal(int, str)
 
 
 class SelectCombo(QComboBox):
-    """Выпадающий список со стрелкой: кастомный QSS не рисует её — рисуем сами."""
+    """Dropdown with an arrow: custom QSS does not draw it — we draw it ourselves."""
 
     def paintEvent(self, event) -> None:
         super().paintEvent(event)
@@ -452,9 +452,9 @@ class SelectCombo(QComboBox):
 
 
 class SourceCombo(SelectCombo):
-    """Комбобокс, обновляющий список из функции-источника перед открытием.
+    """Combo box that refreshes its list from a source function before opening.
 
-    Нужно, чтобы новые файлы моделей появлялись в списке без перезапуска.
+    So new model files show up in the list without a restart.
     """
 
     def __init__(self, source, parent: QWidget | None = None) -> None:
@@ -472,7 +472,7 @@ class SourceCombo(SelectCombo):
             if idx >= 0:
                 self.setCurrentIndex(idx)
             elif cur:
-                self.insertItem(0, cur)     # значение не из списка — оставляем выбранним
+                self.insertItem(0, cur)     # value not in the list — keep it selected
                 self.setCurrentIndex(0)
         finally:
             self.blockSignals(blocked)
@@ -480,7 +480,7 @@ class SourceCombo(SelectCombo):
 
 
 class ThemeWatcher(QAbstractNativeEventFilter):
-    """Мгновенно реагирует на смену темы оформления Windows (WM_SETTINGCHANGE)."""
+    """React instantly to Windows theme changes (WM_SETTINGCHANGE)."""
 
     def __init__(self, callback) -> None:
         super().__init__()
@@ -501,7 +501,7 @@ class ThemeWatcher(QAbstractNativeEventFilter):
 
 
 class ActivityBar(QWidget):
-    """Левая панель с иконками разделов (как activity bar в VSCode)."""
+    """Left panel with section icons (like the VSCode activity bar)."""
     clicked = Signal(str)
 
     def __init__(self, parent: QWidget | None = None) -> None:
@@ -545,16 +545,16 @@ class MainWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
         self.rows: list[dict] = []
-        self._field_pairs: list = []   # (название поля, виджет) — тускнееют вместе
-        self._check_acts: list = []    # действия с галочками в меню (тема/язык/опции)
+        self._field_pairs: list = []   # (field label, widget) — dim together
+        self._check_acts: list = []    # menu actions with check marks (theme/language/options)
         self.key_shown = False
         prefs = read_prefs()
         mode = str(prefs.get("theme_mode", ""))
         if mode not in ("auto", "light", "dark"):
-            mode = "dark" if prefs.get("dark") else "auto"   # миграция со старого ключа
+            mode = "dark" if prefs.get("dark") else "auto"   # migration from the old key
         self.theme_mode = mode
         self.dark = self._effective_dark()
-        # состояние сервера, запущенного из менеджера
+        # state of the server started from the manager
         self._managed_proc = None
         self._intentional_stop = False
         self._restart_pending = False
@@ -562,43 +562,43 @@ class MainWindow(QMainWindow):
         self._api_checking = False
         self._last_up: bool | None = None
         self._quitting = False
-        # лог сервера
+        # server log
         self.log_queue: queue.Queue = queue.Queue()
         self.log_lines: deque = deque(maxlen=LOG_MAX_LINES)
         self.log_win = None
         self.log_text = None
-        # трей / тосты
+        # tray / toasts
         self._tray: QSystemTrayIcon | None = None
         self.tray_start_act: QAction | None = None
         self.tray_stop_act: QAction | None = None
         self._toast: Toast | None = None
-        # мост сигналов из фоновых потоков
+        # signal bridge from background threads
         self.bridge = Bridge(self)
         self.bridge.api_done.connect(self._api_check_done)
         self.bridge.firewall_done.connect(self._firewall_done)
         self.bridge.firewall_check_done.connect(self._fw_check_done)
-        # состояние правила файрвола для текущего порта
+        # firewall rule state for the current port
         self._fw_checked_port: int | None = None
         self._fw_state = "unknown"   # unknown | checking | exists | missing | error
 
         self.setWindowTitle("Basalt Manager")
         if ICON_PATH.exists():
             self.setWindowIcon(QIcon(str(ICON_PATH)))
-        # размер с учётом экрана: на маленьких дисплеях 1000×660 не влезает
-        # по высоте; контент внутри — скролл, поэтому окно можно смело уменьшать
+        # size tuned for the screen: on small displays 1000×660 does not fit
+        # vertically; the content scrolls, so the window can be shrunk safely
         avail = self.screen().availableGeometry() if self.screen() else None
         aw, ah = (avail.width(), avail.height()) if avail else (1000, 660)
         self.resize(min(1000, aw - 24), min(660, ah - 48))
         self.setMinimumSize(min(880, aw - 24), min(540, ah - 48))
 
-        # язык интерфейса: «auto» — как в системе, иначе выбранный код
+        # UI language: "auto" — follow the system, otherwise the chosen code
         lang_pref = str(prefs.get("lang", "auto"))
         if lang_pref not in LANG_NAMES:
             lang_pref = "auto"
         self.lang_pref = lang_pref
         self._current_section = "server"
-        self._text_actions: list[tuple[QAction, str]] = []   # действия с переводимым текстом
-        self._menu_titles: list[tuple[QMenu, str]] = []      # заголовки меню
+        self._text_actions: list[tuple[QAction, str]] = []   # actions with translatable text
+        self._menu_titles: list[tuple[QMenu, str]] = []      # menu titles
         self._lang_actions: dict[str, QAction] = {}
         self._auto_lang_act: QAction | None = None
         set_language(detect_language() if lang_pref == "auto" else lang_pref)
@@ -607,8 +607,8 @@ class MainWindow(QMainWindow):
         self._build_menu()
         self._build_body()
         self._build_sections()
-        self._setup_autosave()       # таймер и связи; ready — после загрузки
-        self._load()                 # загрузка не должна ничего сохранять
+        self._setup_autosave()       # timer and wiring; ready — after load
+        self._load()                 # loading must not save anything
         self._autosave_ready = True
         self.apply_theme()
         self.switch_section("server")
@@ -622,10 +622,10 @@ class MainWindow(QMainWindow):
         self._log_timer.timeout.connect(self._pump_logs)
         self._log_timer.start(250)
         if sys.platform == "win32":
-            # режим «по умолчанию»: следить за темой Windows (мгновенно)
+            # "default" mode: follow the Windows theme (instantly)
             self._theme_filter = ThemeWatcher(self._sync_theme)
             QApplication.instance().installNativeEventFilter(self._theme_filter)
-        self._theme_timer = QTimer(self)      # страховка на случай пропуска события
+        self._theme_timer = QTimer(self)      # backup in case the event is missed
         self._theme_timer.timeout.connect(self._sync_theme)
         self._theme_timer.start(3000)
 
@@ -636,7 +636,7 @@ class MainWindow(QMainWindow):
         if prefs.get("start_server", False):
             QTimer.singleShot(1200, self._start_on_launch)
 
-    # ---------- меню ----------
+    # ---------- menus ----------
 
     def _act(self, menu: QMenu, text: str, shortcut: str, slot) -> QAction:
         a = menu.addAction(_(text))
@@ -700,7 +700,7 @@ class MainWindow(QMainWindow):
             lambda checked: self._lang_menu_toggled(checked, "auto"))
         self._lang_actions["auto"] = self._auto_lang_act
         for code, name in LANG_NAMES.items():
-            act = m_lang.addAction(name)          # эндоним — не переводится
+            act = m_lang.addAction(name)          # endonym — not translated
             act.setCheckable(True)
             lgroup.addAction(act)
             act.toggled.connect(
@@ -748,10 +748,10 @@ class MainWindow(QMainWindow):
                 self._sub_guard.watch(menu, m)
                 self._install_sub_guard(m)
 
-    # ---------- язык интерфейса ----------
+    # ---------- UI language ----------
 
     def _auto_lang_text(self) -> str:
-        """Текст пункта «как в системе» с названием определённого языка."""
+        """Text of the "follow system" item with the detected language name."""
         detected = detect_language()
         return _("lang_auto_text",
                  lang=LANG_NAMES.get(detected, detected))
@@ -762,7 +762,7 @@ class MainWindow(QMainWindow):
         self.apply_language(pref)
 
     def apply_language(self, pref: str) -> None:
-        """Смена языка интерфейса на лету: pref — 'auto' или код языка."""
+        """Switch the UI language on the fly: pref is 'auto' or a language code."""
         if pref not in LANG_NAMES:
             pref = "auto"
         self.lang_pref = pref
@@ -782,12 +782,12 @@ class MainWindow(QMainWindow):
         self._retint_lang_menu()
 
     def _apply_rtl(self) -> None:
-        """Направление письма: справа-налево только для арабского."""
+        """Text direction: right-to-left only for Arabic."""
         self.setLayoutDirection(Qt.RightToLeft if current_lang() == "ar"
                                 else Qt.LeftToRight)
 
     def _retint_menu(self) -> None:
-        """Обновить тексты меню и трея на месте (пересборка menuBar течёт)."""
+        """Refresh menu and tray texts in place (rebuilding menuBar leaks)."""
         for act, key in self._text_actions:
             act.setText(_(key))
         for menu, key in self._menu_titles:
@@ -800,28 +800,28 @@ class MainWindow(QMainWindow):
         if self._auto_lang_act is not None:
             self._auto_lang_act.setText(self._auto_lang_text())
 
-    # ---------- галочки в меню ----------
+    # ---------- menu check marks ----------
 
     def _setup_check_icons(self) -> None:
-        """Нативная галочка в QSS-меню рисуется криво — рисуем свою, в цвете темы."""
+        """The native check mark in a QSS menu looks broken — we draw our own, in theme color."""
         acts = list(self.theme_actions.values()) + list(self._lang_actions.values())
         acts += [self.act_min, self.act_launch, self.act_ar, self.act_auto]
         self._check_acts = acts
         for a in acts:
-            # именно toggled, а не changed: changed в PySide6 срабатывает
-            # и на setIcon (рекурсия), toggled — только на смену отметки
+            # toggled, not changed: in PySide6 changed also fires
+            # on setIcon (recursion); toggled only on mark change
             a.toggled.connect(self._on_check_toggled)
             a.setIcon(self._menu_check_icon(a.isChecked()))
 
     def _on_check_toggled(self) -> None:
-        """Слот для toggled: действие берём из sender(), аргументы не нужны."""
+        """Slot for toggled: take the action from sender(), no arguments needed."""
         a = self.sender()
         if a is not None:
             a.setIcon(self._menu_check_icon(a.isChecked()))
 
     def _menu_check_icon(self, checked: bool) -> QIcon:
-        # иконка всегда есть (без отметки — прозрачная): меню держит одну
-        # колонку под галочку, и текст пунктов стоит ровно
+        # the icon is always present (transparent when unchecked): the menu keeps
+        # a single check-mark column, so item text stays aligned
         pm = QPixmap(16, 16)
         pm.fill(Qt.transparent)
         if checked:
@@ -846,7 +846,7 @@ class MainWindow(QMainWindow):
         self._update_head_check()
 
     def _rebuild_central(self) -> None:
-        """Перестроить корпус на новом языке; старый виджет безопасно уничтожаем."""
+        """Rebuild the body in the new language; destroy the old widget safely."""
         old = self.centralWidget()
         if old is not None:
             self.setCentralWidget(None)
@@ -863,8 +863,8 @@ class MainWindow(QMainWindow):
             self._save_timer.setParent(None)
             self._save_timer.deleteLater()
             self._save_timer = None
-        self.rows = []                      # старые записи указывают на удалённые виджеты
-        self._field_pairs = []              # старые подписи указывают на удалённые виджеты
+        self.rows = []                      # old entries point to deleted widgets
+        self._field_pairs = []              # old labels point to deleted widgets
         self._build_body()
         self._build_sections()
         self._setup_autosave()
@@ -875,18 +875,18 @@ class MainWindow(QMainWindow):
         self._sync_lock()
         self._sync_run_buttons()
         self._update_fw_btn()
-        self._refresh()          # статус-бар и LAN-ссылка — сразу, не дожидаясь тика
+        self._refresh()          # status bar and LAN link — right away, without waiting for the tick
         if self._api_checking:
             self.api_btn.setEnabled(False)
             self.api_btn.setText(_("checking"))
-        if self.log_win is not None:      # окно лога пересоздать на новом языке
+        if self.log_win is not None:      # recreate the log window in the new language
             self.log_win.hide()
             self.log_win.deleteLater()
             self.log_win = None
             self.log_text = None
             self.open_log()
 
-    # ---------- корпус ----------
+    # ---------- body ----------
 
     def _build_body(self) -> None:
         central = QWidget()
@@ -928,7 +928,7 @@ class MainWindow(QMainWindow):
         sb.addWidget(self.lan_label)
         sb.addStretch(1)
         outer.addWidget(self.status_bar)
-    # ---------- разделы ----------
+    # ---------- sections ----------
 
     def _build_sections(self) -> None:
         self._sec_server()
@@ -937,7 +937,7 @@ class MainWindow(QMainWindow):
         self._sec_network()
 
     def _page(self, title: str, hint: str = "") -> QVBoxLayout:
-        """Обёртка раздела: заголовок + прокручиваемое содержимое; возвращает layout тела."""
+        """Section wrapper: title + scrollable content; returns the body layout."""
         page = QWidget()
         outer = QVBoxLayout(page)
         outer.setContentsMargins(18, 14, 18, 10)
@@ -966,7 +966,7 @@ class MainWindow(QMainWindow):
         return lay
 
     def _card(self, lay: QVBoxLayout, title: str = "") -> tuple[QFrame, QVBoxLayout]:
-        """Карточка-группа с заголовком; возвращает (виджет, её layout)."""
+        """Group card with a title; returns (widget, its layout)."""
         card = QFrame()
         card.setObjectName("card")
         cl = QVBoxLayout(card)
@@ -992,7 +992,7 @@ class MainWindow(QMainWindow):
             n.setWordWrap(True)
             grid.addWidget(n, row, 2)
 
-    # --- Сервер ---
+    # --- Server ---
 
     def _sec_server(self) -> None:
         lay = self._page(_("server"), _("server_page_hint"))
@@ -1061,7 +1061,7 @@ class MainWindow(QMainWindow):
         lay.addWidget(btns)
         lay.addStretch(1)
 
-    # --- Модели ---
+    # --- Models ---
 
     def _sec_models(self) -> None:
         lay = self._page(_("models"), _("models_page_hint"))
@@ -1071,7 +1071,7 @@ class MainWindow(QMainWindow):
         hl = QHBoxLayout(head)
         hl.setContentsMargins(0, 0, 0, 0)
         hl.setSpacing(6)
-        head_chk = QToolButton()               # «выбрать все» над колонкой галочек
+        head_chk = QToolButton()               # "select all" above the check-mark column
         head_chk.setObjectName("rowCheckBtn")
         head_chk.setFixedSize(26, 26)
         head_chk.setToolTip(_("toggle_all_models"))
@@ -1088,7 +1088,7 @@ class MainWindow(QMainWindow):
                 lb.setFixedWidth(fx)
             hl.addWidget(lb, w)
         spacer = QLabel(" ", head)
-        spacer.setFixedWidth(26)                           # место под крестик
+        spacer.setFixedWidth(26)                           # space for the cross button
         hl.addWidget(spacer)
         cl.addWidget(head)
 
@@ -1125,7 +1125,7 @@ class MainWindow(QMainWindow):
         return [f"models/{n}" for n in names]
 
     def _refresh_model_lists(self, silent: bool = True) -> None:
-        """Пересканировать models/ и обновить комбобоксы всех строк."""
+        """Rescan models/ and refresh the combos of all rows."""
         files = self._model_files()
         for entry in self.rows:
             combo = entry["model"]
@@ -1139,7 +1139,7 @@ class MainWindow(QMainWindow):
                 if idx >= 0:
                     combo.setCurrentIndex(idx)
                 elif cur:
-                    combo.insertItem(0, cur)       # значение не из папки — сохраняем
+                    combo.insertItem(0, cur)       # value not from the folder — keep it
                     combo.setCurrentIndex(0)
             finally:
                 combo.blockSignals(blocked)
@@ -1154,7 +1154,7 @@ class MainWindow(QMainWindow):
         h.setContentsMargins(0, 0, 0, 0)
         h.setSpacing(6)
 
-        chk = QToolButton()                     # галочка «запускать эту модель»
+        chk = QToolButton()                     # "run this model" check mark
         chk.setObjectName("rowCheckBtn")
         chk.setCheckable(True)
         chk.setFixedSize(26, 26)
@@ -1167,7 +1167,7 @@ class MainWindow(QMainWindow):
         files = self._model_files()
         cur_model = str(base.get("model", ""))
         if cur_model and cur_model not in files:
-            files = [cur_model, *files]     # необычное значение из конфига — в список
+            files = [cur_model, *files]     # unusual value from config — add to list
         model.addItems(files)
         if cur_model:
             model.setCurrentText(cur_model)
@@ -1186,10 +1186,10 @@ class MainWindow(QMainWindow):
         kv_items = [KV_DEFAULT_LABEL, *KV_CHOICES]
         kv_cur = str(base.get("kv", "") or "")
         if kv_cur and kv_cur not in KV_CHOICES:
-            kv_items.append(kv_cur)          # необычное значение из конфига — сохраняем
+            kv_items.append(kv_cur)          # unusual value from config — keep it
         for item in kv_items:
-            kv.addItem(_(item))              # «(по умолчанию)» переводится…
-            kv.setItemData(kv.count() - 1, item)   # …а в конфиг пишется исходное значение
+            kv.addItem(_(item))              # "(default)" is translated…
+            kv.setItemData(kv.count() - 1, item)   # …and the raw value is written to the config
         kv.setCurrentText(kv_cur if kv_cur else _(KV_DEFAULT_LABEL))
         kv.setToolTip(_("kv_quant_hint"))
         ctx = QLineEdit()
@@ -1230,18 +1230,18 @@ class MainWindow(QMainWindow):
         self.rows_lay.removeWidget(entry["widget"])
         entry["widget"].deleteLater()
         self._update_head_check()
-        self._schedule_save()          # конфиг изменился — сохранить
+        self._schedule_save()          # config changed — save
 
-    # --- галочки «какие модели запускать» ---
+    # --- "which models to run" check marks ---
 
     def _models_off(self) -> set[str]:
-        """Пути моделей, снятые галочкой (хранятся в prefs, не в конфиге)."""
+        """Model paths unchecked (stored in prefs, not in the config)."""
         return {str(x) for x in read_prefs().get("models_off", [])}
 
     def _toggle_model_check(self, entry: dict) -> None:
-        """Галочка в начале строки: какие модели запускать при старте сервера.
-        Сам конфиг не меняется — сервер всё равно читает все модели из файла,
-        а лаунчер при старте отдаёт ему runtime-конфиг без снятых моделей."""
+        """Check mark at the start of a row: which models to run at server start.
+        The config itself is untouched — the server still reads all models
+        from the file, while the launcher feeds it a runtime config without the unchecked ones."""
         chk = entry["check"]
         path = entry["model"].currentText().strip()
         chk.setIcon(self._row_check_icon(chk.isChecked()))
@@ -1254,7 +1254,7 @@ class MainWindow(QMainWindow):
         self._update_head_check()
 
     def _update_head_check(self) -> None:
-        """Иконка «выбрать все» в шапке: все включены / все сняты / часть."""
+        """Header "select all" icon: all on / all off / mixed."""
         head = getattr(self, "_models_head_icon", None)
         if head is None:
             return
@@ -1267,7 +1267,7 @@ class MainWindow(QMainWindow):
             head.setIcon(self._row_check_icon(False, mixed=True))
 
     def _toggle_all_models(self) -> None:
-        """Шапковая галочка: если включены все — снять все, иначе включить все."""
+        """Header check mark: if all are on — turn all off, otherwise turn all on."""
         entries = self.rows
         if not entries:
             return
@@ -1275,7 +1275,7 @@ class MainWindow(QMainWindow):
         off = []
         for e in entries:
             chk = e["check"]
-            chk.blockSignals(True)          # prefs пишем один раз, не по строке
+            chk.blockSignals(True)          # write prefs once, not per row
             chk.setChecked(target)
             chk.blockSignals(False)
             chk.setIcon(self._row_check_icon(target))
@@ -1287,8 +1287,8 @@ class MainWindow(QMainWindow):
         self._update_head_check()
 
     def _row_check_icon(self, checked: bool, mixed: bool = False) -> QIcon:
-        """Квадратик галочки: снята — контур, стоит — акцент с галочкой,
-        mixed — контур с прочерком (включены не все модели)."""
+        """Check-mark square: unchecked — outline, checked — accent with a check,
+        mixed — outline with a dash (not all models are enabled)."""
         t = theme.current()
         pm = QPixmap(18, 18)
         pm.fill(Qt.transparent)
@@ -1311,7 +1311,7 @@ class MainWindow(QMainWindow):
         p.end()
         return QIcon(pm)
 
-    # --- Движок ---
+    # --- Engine ---
 
     def _sec_engine(self) -> None:
         lay = self._page(_("engine"),
@@ -1325,7 +1325,7 @@ class MainWindow(QMainWindow):
             r, c = divmod(i, 2)
             lbl = QLabel(_(name))
             lbl.setObjectName("fieldLabel")
-            lbl.setToolTip(_(desc))     # описание параметра при наведении
+            lbl.setToolTip(_(desc))     # parameter description on hover
             edit = QLineEdit()
             edit.setObjectName("engineEdit")
             edit.setToolTip(_(desc))
@@ -1338,12 +1338,12 @@ class MainWindow(QMainWindow):
         grid.setColumnStretch(3, 1)
         lay.addStretch(1)
 
-    # --- Сеть ---
+    # --- Network ---
 
     def _sec_network(self) -> None:
         lay = self._page(_("network"), _("network_page_hint"))
         _card, cl = self._card(lay, _("addresses"))
-        # адрес и кнопка копирования — в одну строку, как ряд API-ключа
+        # address and copy button on one row, like the API-key row
         addr_row = QWidget()
         ar = QHBoxLayout(addr_row)
         ar.setContentsMargins(0, 0, 0, 0)
@@ -1356,12 +1356,12 @@ class MainWindow(QMainWindow):
         self.copy_url_btn.setObjectName("ghostBtn")
         self.copy_url_btn.clicked.connect(self.copy_url)
         ar.addWidget(self.copy_url_btn)
-        cl.addWidget(addr_row)      # виджет, не layout: иначе addr_row без родителя и GC его соберёт
+        cl.addWidget(addr_row)      # widget, not layout: otherwise addr_row has no parent and GC collects it
         self.local_url_label = QLabel(_("local_url"))
         self.local_url_label.setObjectName("fieldNote")
         cl.addWidget(self.local_url_label)
 
-        # остальные действия — одним рядом
+        # the remaining actions — on one row
         btns = QWidget()
         bl = QHBoxLayout(btns)
         bl.setContentsMargins(0, 0, 0, 0)
@@ -1397,14 +1397,14 @@ class MainWindow(QMainWindow):
         if key == "models":
             self._refresh_model_lists()
 
-    # ---------- загрузка и сохранение ----------
+    # ---------- load and save ----------
 
     def _load(self) -> None:
         cfg = read_config()
         server = cfg.get("server") if isinstance(cfg.get("server"), dict) else {}
         host = str(server.get("host", "127.0.0.1"))
         if host and self.host_combo.findText(host) < 0:
-            self.host_combo.addItem(host)      # необычное значение из конфига — в список
+            self.host_combo.addItem(host)      # unusual value from config — add to list
         self.host_combo.setCurrentText(host)
         self.port_edit.setText(str(server.get("port", 8080)))
         wp = server.get("web-port")
@@ -1426,7 +1426,7 @@ class MainWindow(QMainWindow):
             self._add_row()
 
     def _bad_widgets(self) -> list:
-        """Все поля, которые проверяются при сохранении."""
+        """All fields validated on save."""
         ws = [self.port_edit, self.webport_edit]
         ws += [row["model"] for row in self.rows]
         ws += [row["ctx"] for row in self.rows]
@@ -1434,7 +1434,7 @@ class MainWindow(QMainWindow):
         return ws
 
     def _mark_bad(self, widget: QWidget, bad: bool = True) -> None:
-        """Красная подсветка поля (QSS-селектор [badField="true"])."""
+        """Red field highlight (QSS selector [badField="true"])."""
         value = "true" if bad else "false"
         if widget.property("badField") != value:
             widget.setProperty("badField", value)
@@ -1442,7 +1442,7 @@ class MainWindow(QMainWindow):
             widget.style().polish(widget)
 
     def _collect(self) -> dict:
-        """Собрать конфиг из полей + валидация; чужие ключи файла не трогаем."""
+        """Build the config from fields + validation; foreign file keys are left alone."""
         for w in self._bad_widgets():
             self._mark_bad(w, False)
         host = self.host_combo.currentText().strip() or "127.0.0.1"
@@ -1566,7 +1566,7 @@ class MainWindow(QMainWindow):
         return cfg
 
     def _persist(self, cfg: dict) -> None:
-        """Запись конфига с резервной копией и файлом ключа."""
+        """Write the config with a backup copy and the key file."""
         if CONFIG_PATH.exists():
             shutil.copy2(CONFIG_PATH, BACKUP_PATH)
         with open(CONFIG_PATH, "w", encoding="utf-8") as f:
@@ -1578,11 +1578,11 @@ class MainWindow(QMainWindow):
         elif KEY_PATH.exists():
             KEY_PATH.unlink()
 
-    # ---------- автосохранение ----------
+    # ---------- auto-save ----------
 
     def _setup_autosave(self) -> None:
-        """Конфиг сохраняется сам: дебаунс после последнего изменения,
-        а при потере фокуса поля (или Enter) — сразу, не дожидаясь таймера."""
+        """The config saves itself: debounce after the last change,
+        and on field focus loss (or Enter) — immediately, without waiting for the timer."""
         self._autosave_ready = False
         self._save_timer = QTimer(self)
         self._save_timer.setSingleShot(True)
@@ -1597,19 +1597,19 @@ class MainWindow(QMainWindow):
             edit.editingFinished.connect(self._save_now)
 
     def _schedule_save(self) -> None:
-        """Перезапустить дебаунс при каждом изменении (кроме начальной загрузки)."""
+        """Restart the debounce on every change (except the initial load)."""
         if self._autosave_ready:
             self._save_timer.start()
 
     def _save_now(self) -> None:
-        """Мгновенное сохранение при потере фокуса поля / нажатии Enter."""
+        """Immediate save on field focus loss / Enter."""
         if not self._autosave_ready:
             return
         self._save_timer.stop()
         self._autosave()
 
     def _autosave(self) -> None:
-        """Тихая запись; недопустимые значения (во время ввода) просто пропускаем."""
+        """Quiet write; invalid values (while typing) are simply skipped."""
         if not self._autosave_ready:
             return
         try:
@@ -1621,7 +1621,7 @@ class MainWindow(QMainWindow):
         except OSError:
             pass
 
-    # ---------- запуск и остановка ----------
+    # ---------- start and stop ----------
 
     def _current_port(self) -> int:
         try:
@@ -1630,7 +1630,7 @@ class MainWindow(QMainWindow):
             return 8080
 
     def _start_on_launch(self) -> None:
-        """Опция «запускать сервер при старте приложения»: стартуем, если порт свободен."""
+        """Option "start server on launch": start if the port is free."""
         if not port_busy(self._current_port()):
             self._start(auto=True)
 
@@ -1645,7 +1645,7 @@ class MainWindow(QMainWindow):
         self._restart_wait(0)
 
     def _restart_wait(self, attempt: int) -> None:
-        """Ждём, пока порт освободится, и запускаем сервер заново."""
+        """Wait for the port to free up, then start the server again."""
         if not port_busy(self._current_port()) or attempt >= 10:
             self.start()
             return
@@ -1694,8 +1694,8 @@ class MainWindow(QMainWindow):
             return
         config_arg = CONFIG_PATH
         if len(enabled) != len(cfg["models"]):
-            # сервер не знает про «enabled»: отдаём ему runtime-конфиг без снятых
-            # моделей. В той же папке, что и основной — относительные пути работают.
+            # the server does not know "enabled": feed it a runtime config without the
+            # unchecked ones. Same folder as the main one — relative paths keep working.
             config_arg = CONFIG_PATH.with_name(CONFIG_PATH.stem + ".runtime.json")
             rcfg = dict(cfg)
             rcfg["models"] = enabled
@@ -1753,7 +1753,7 @@ class MainWindow(QMainWindow):
         return True
 
     def _watch_server(self) -> None:
-        """Смотрим, не умер ли сервер, запущенный менеджером (для авто-перезапуска)."""
+        """Check whether the manager-started server died (for auto-restart)."""
         proc = self._managed_proc
         if proc is None or self._intentional_stop:
             return
@@ -1776,7 +1776,7 @@ class MainWindow(QMainWindow):
             return
         self._start(auto=True)
 
-    # ---------- лог сервера ----------
+    # ---------- server log ----------
 
     def _log(self, line: str) -> None:
         stamped = f"[{time.strftime('%H:%M:%S')}] {line}"
@@ -1788,7 +1788,7 @@ class MainWindow(QMainWindow):
                 pass
 
     def _pump_stdout(self) -> None:
-        """Читает вывод сервера в очереди (отдельный поток)."""
+        """Read server output from the queue (separate thread)."""
         proc = self._managed_proc
         if proc is None or proc.stdout is None:
             return
@@ -1800,7 +1800,7 @@ class MainWindow(QMainWindow):
         self.log_queue.put(_("log_done"))
 
     def _pump_logs(self) -> None:
-        """Перекладывает строки из очереди в буфер и окно лога (поток интерфейса)."""
+        """Move lines from the queue into the buffer and log window (UI thread)."""
         batch: list[str] = []
         try:
             while True:
@@ -1874,7 +1874,7 @@ class MainWindow(QMainWindow):
         QApplication.clipboard().setText("\n".join(self.log_lines))
         self.toast(_("log_copied"))
 
-    # ---------- проверка API ----------
+    # ---------- API check ----------
 
     def check_api(self) -> None:
         if self._api_checking:
@@ -1936,7 +1936,7 @@ class MainWindow(QMainWindow):
         if self._fw_state == "checking":
             return
         if self._fw_state in ("error", "unknown"):
-            # проверка не удалась — пробуем ещё раз вместо UAC-окна
+            # check failed — try once more instead of a UAC window
             self._fw_checked_port = None
             self._fw_check_request()
             return
@@ -1951,7 +1951,7 @@ class MainWindow(QMainWindow):
             return
         threading.Thread(target=self._firewall_worker, args=(port,), daemon=True).start()
 
-    # --- проверка существующего правила (без прав администратора) ---
+    # --- check for an existing rule (no admin rights) ---
 
     def _fw_check_request(self) -> None:
         if sys.platform != "win32":
@@ -2031,7 +2031,7 @@ class MainWindow(QMainWindow):
 
     def _fw_check_done(self, port: int, state: str) -> None:
         if port != self._fw_checked_port or port != self._current_port():
-            return                      # устаревший результат: порт сменили/сбросили
+            return                      # stale result: port changed/reset
         self._fw_state = state
         self._fw_checked_port = port
         self._update_fw_btn()
@@ -2040,8 +2040,8 @@ class MainWindow(QMainWindow):
         if sys.platform != "win32":
             return
         state = self._fw_state
-        # цвет по состоянию: правило есть — зелёный, нет правила/ошибка — красный;
-        # пока проверка идёт — обычный ( property перекрашивает QSS-селектор )
+        # color by state: rule exists — green, no rule/error — red;
+        # while checking — normal (the property repaints the QSS selector)
         color = {"exists": "ok", "missing": "bad", "error": "bad"}.get(state, "")
         if self.fw_btn.property("fw") != color:
             self.fw_btn.setProperty("fw", color)
@@ -2072,9 +2072,9 @@ class MainWindow(QMainWindow):
         tmp_dir.mkdir(parents=True, exist_ok=True)
         ps1 = tmp_dir / f"firewall-{port}.ps1"
         out = tmp_dir / f"firewall-{port}.result.txt"
-        # имя правила не переводим: оно стабильно между языками,
-        # иначе при смене языка создался бы дубль правила
-        rule = f"Basalt Manager: сервер на порту {port}"
+        # the rule name is a fixed English string: it stays stable across UI
+        # languages, otherwise switching language would create a duplicate rule
+        rule = f"Basalt Manager: server on port {port}"
         script = (
             "$ErrorActionPreference = 'Stop'\n"
             f"$name = '{rule}'\n"
@@ -2134,7 +2134,7 @@ class MainWindow(QMainWindow):
         self._fw_checked_port = port
         self._update_fw_btn()
 
-    # ---------- мелочи ----------
+    # ---------- misc ----------
 
     def _toggle_key(self) -> None:
         self.key_shown = not self.key_shown
@@ -2157,7 +2157,7 @@ class MainWindow(QMainWindow):
         url = f"http://127.0.0.1:{self._current_port()}/"
         key = self.key_edit.text().strip()
         if key:
-            url += "?key=" + quote(key)      # авто-вход в веб-морду, как по QR
+            url += "?key=" + quote(key)      # auto-login to the web UI, like via QR
         webbrowser.open(url)
 
     def copy_url(self) -> None:
@@ -2186,7 +2186,7 @@ class MainWindow(QMainWindow):
         QTimer.singleShot(3500, dismiss)
 
     def _notify(self, message: str, title: str = "Basalt Manager") -> None:
-        """Всплывающее уведомление Windows (через значок в трее)."""
+        """Windows balloon notification (through the tray icon)."""
         if self._tray is not None:
             try:
                 self._tray.showMessage(title, message,
@@ -2196,7 +2196,7 @@ class MainWindow(QMainWindow):
                 pass
         self.toast(message)
 
-    # ---------- QR-код ----------
+    # ---------- QR code ----------
 
     def _qr_matrix(self, url: str) -> list[list[bool]] | None:
         if not HAVE_QR:
@@ -2225,11 +2225,11 @@ class MainWindow(QMainWindow):
         port = self._current_port()
         ips = lan_ips()
         host = ips[0] if ips else "127.0.0.1"
-        url = f"http://{host}:{port}/"          # веб-морда, не API
+        url = f"http://{host}:{port}/"          # web UI, not the API
         key = self.key_edit.text().strip()
         with_key = bool(key)
         if with_key:
-            url += "?key=" + quote(key)         # вход по скану без ввода ключа
+            url += "?key=" + quote(key)         # scan-in without typing the key
         matrix = self._qr_matrix(url)
         if matrix is None:
             QMessageBox.information(self, _("qr_title"),
@@ -2273,7 +2273,7 @@ class MainWindow(QMainWindow):
         except (OSError, RuntimeError) as e:
             QMessageBox.critical(self, _("qr_title"), _("err_save", err=e))
 
-    # ---------- трей ----------
+    # ---------- tray ----------
 
     def _setup_tray(self) -> None:
         if not QSystemTrayIcon.isSystemTrayAvailable():
@@ -2302,7 +2302,7 @@ class MainWindow(QMainWindow):
         self._tray.show()
 
     def _tray_pixmap(self, up: bool | None) -> QIcon:
-        """Значок «B» + кружок статуса: зелёный (работает) / красный (остановлен)."""
+        """A "B" icon + status dot: green (running) / red (stopped)."""
         pm = QPixmap(64, 64)
         pm.fill(Qt.transparent)
         p = QPainter(pm)
@@ -2335,7 +2335,7 @@ class MainWindow(QMainWindow):
         self._sync_tray_menu()
 
     def _sync_tray_menu(self) -> None:
-        """В трее показываем только уместное действие: запустить или остановить."""
+        """Show only the appropriate action in the tray: start or stop."""
         if self.tray_start_act is None or self.tray_stop_act is None:
             return
         up = self._last_up
@@ -2343,20 +2343,20 @@ class MainWindow(QMainWindow):
         self.tray_stop_act.setVisible(up is not False)
 
     def _sync_run_buttons(self) -> None:
-        """Кнопки на панели — как в трее: показываем только уместную."""
+        """Panel buttons — like the tray: show only the appropriate one."""
         up = self._last_up
         self.start_btn.setVisible(up is not True)
         self.stop_btn.setVisible(up is not False)
-        # те же «умные» пункты в меню Файл
+        # the same "smart" items in the File menu
         self.act_file_start.setVisible(up is not True)
         self.act_file_stop.setVisible(up is not False)
 
     def _settings_widgets(self) -> list:
-        """Виджеты редактирования настроек — блокируются при запущенном сервере."""
+        """Settings edit widgets — locked while the server runs."""
         ws = [self.host_combo, self.port_edit, self.webport_edit,
               self.key_gen_btn,
               self.add_model_btn, self.refresh_models_btn]
-        head = getattr(self, "_models_head_icon", None)   # шапочная галочка «все»
+        head = getattr(self, "_models_head_icon", None)   # header "all" check mark
         if head is not None:
             ws.append(head)
         ws += list(self.eng_edits.values())
@@ -2364,10 +2364,10 @@ class MainWindow(QMainWindow):
         return ws
 
     def _sync_lock(self) -> None:
-        """Пока сервер работает, настройки менять нельзя: сначала остановить.
+        """While the server runs, settings cannot change: stop it first.
 
-        API-ключ остаётся доступным: только чтение (смотреть и копировать).
-        Названия полей тускнеют вместе со своими виджетами.
+        The API key stays available: read-only (view and copy).
+        Field labels dim together with their widgets.
         """
         locked = self._last_up is True
         for w in self._settings_widgets():
@@ -2381,7 +2381,7 @@ class MainWindow(QMainWindow):
         self.raise_()
         self.activateWindow()
 
-    # ---------- тема ----------
+    # ---------- theme ----------
 
     def apply_theme(self) -> None:
         t = theme.set_dark(self.dark)
@@ -2390,10 +2390,10 @@ class MainWindow(QMainWindow):
         app.setStyleSheet(theme._qss(t))
         self.activity.refresh_icons()
         self._apply_title_bar()
-        self._sync_check_icons()       # цвет галочек в меню — под новую тему
+        self._sync_check_icons()       # menu check-mark color — for the new theme
 
     def _apply_title_bar(self) -> None:
-        """Строка заголовка Windows в цвете темы (DWM-атрибуты 20/19/34/35/36)."""
+        """Windows title bar in theme color (DWM attributes 20/19/34/35/36)."""
         if sys.platform != "win32":
             return
         try:
@@ -2423,7 +2423,7 @@ class MainWindow(QMainWindow):
             pass
 
     def _effective_dark(self) -> bool:
-        """Тёмная ли тема получится при текущем режиме."""
+        """Whether the theme will be dark in the current mode."""
         if self.theme_mode == "dark":
             return True
         if self.theme_mode == "light":
@@ -2431,7 +2431,7 @@ class MainWindow(QMainWindow):
         return windows_dark()
 
     def _sync_theme(self) -> None:
-        """Подстроить тему под режим (нужно для «по умолчанию» = как в Windows)."""
+        """Adjust the theme to the mode (needed for "default" = like Windows)."""
         dark = self._effective_dark()
         if dark != self.dark:
             self.dark = dark
@@ -2473,7 +2473,7 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(self, _("autostart_title"),
                                  _("err_autostart", err=e))
 
-    # ---------- обновление состояния ----------
+    # ---------- state refresh ----------
 
     def _refresh(self) -> None:
         try:
@@ -2497,7 +2497,7 @@ class MainWindow(QMainWindow):
                 dot = theme.current()["ok"]
             else:
                 state = _("status_stopped")
-                dot = theme.current()["bad"]      # красный — сервер не запущен
+                dot = theme.current()["bad"]      # red — server not running
             self.status_dot.setText("●")
             self.status_dot.setStyleSheet(f"color: {dot};")
             self.status_text.setText(state)
@@ -2505,10 +2505,10 @@ class MainWindow(QMainWindow):
             self.local_url_label.setText(f"http://127.0.0.1:{port}")
             self.lan_url_label.setText(url)
         except RuntimeError:
-            pass                              # окно закрывается — таймер догоняет
+            pass                              # window is closing — the timer catches up
 
     def _check_restore_flag(self) -> None:
-        """Второй запуск оставил файл-флажок — снова показать окно."""
+        """A second launch left a flag file — show the window again."""
         if not RESTORE_FLAG_PATH.exists():
             return
         try:
@@ -2519,11 +2519,11 @@ class MainWindow(QMainWindow):
         self.raise_()
         self.activateWindow()
 
-    # ---------- выход ----------
+    # ---------- quit ----------
 
     def quit_app(self) -> None:
         self._quitting = True
-        if self._save_timer.isActive():      # не потерять последнюю правку
+        if self._save_timer.isActive():      # do not lose the last edit
             self._save_timer.stop()
             self._autosave()
         if self._tray is not None:
@@ -2536,7 +2536,7 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event) -> None:
         if self._tray is not None and not self._quitting:
-            event.ignore()                    # свернуть в трей вместо выхода
+            event.ignore()                    # minimize to tray instead of quitting
             self.hide()
             return
         super().closeEvent(event)
@@ -2549,15 +2549,15 @@ class MainWindow(QMainWindow):
 
 
 class _SubMenuGuard(QObject):
-    """Qt ставит подменю с нахлёстом ~8px на родительское меню — на узком
-    меню она перекрывает стрелки. При показе сдвигаем подменю вправо от
-    родительского; если справа нет места — оставляем как решил Qt.
-    Пару «подменю → родительское меню» знаем только при установке,
-    поэтому кладём родителя в property подменю."""
+    """Qt places submenus overlapping the parent menu by ~8px — on a narrow
+    menu it covers the arrows. On show, shift the submenu right of the
+    parent; if there is no room on the right — leave it as Qt decided.
+    The "submenu → parent menu" pair is known only at install time,
+    so we store the parent in the submenu's property."""
 
     def watch(self, parent: QMenu, sub: QMenu) -> None:
-        # родитель живёт в property (C++-сторона), а не в словаре Python:
-        # обёртки PySide могут пересоздаваться и id() тогда «плывёт»
+        # the parent lives in a property (C++ side), not in a Python dict:
+        # PySide wrappers can be recreated and id() then "drifts"
         sub.setProperty("bmGuardParent", parent)
         sub.installEventFilter(self)
 
@@ -2577,7 +2577,7 @@ class _SubMenuGuard(QObject):
 
 def main() -> None:
     if not acquire_single_instance():
-        signal_running_instance()              # работающая копия сама покажется
+        signal_running_instance()              # the running copy shows itself
         return
     clear_restore_flag()
     app = QApplication(sys.argv)

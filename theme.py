@@ -1,8 +1,8 @@
-"""Темы оформления Basalt Manager: палитры light/dark, QSS и палитра Qt.
+"""Basalt Manager themes: light/dark palettes, QSS and the Qt palette.
 
-Палитры в духе VSCode/OpenCode. Текущая тема — глобальная _THEME; рисуемые
-виджеты (переключатели, иконки, статус-точка) читают её через theme.current(),
-переключение делает theme.set_dark() (вызывается из apply_theme).
+VSCode/OpenCode-style palettes. The current theme is the global _THEME; drawn
+widgets (toggles, icons, status dot) read it via theme.current();
+switching is done by theme.set_dark() (called from apply_theme).
 """
 from __future__ import annotations
 
@@ -15,32 +15,32 @@ from PySide6.QtGui import QColor, QPainter, QPalette, QPen, QPixmap
 
 FAMILY = "Segoe UI"
 
-# палитры в духе VSCode (light / dark)
+# VSCode-style palettes (light / dark)
 THEMES = {
     "light": {
-        "bg": "#f3f3f3",          # фон окна и контента
-        "sidebar": "#ececec",     # боковая панель (activity bar)
-        "field": "#ffffff",       # поля ввода
-        "card": "#f7f7f8",        # карточки-группы (чуть темнее страницы)
+        "bg": "#f3f3f3",          # window and content background
+        "sidebar": "#ececec",     # side bar (activity bar)
+        "field": "#ffffff",       # input fields
+        "card": "#f7f7f8",        # group cards (slightly darker than the page)
         "fg": "#1f1f1f",
         "muted": "#616161",
         "border": "#d4d4d4",
         "hover": "#e3e3e3",
-        "accent": "#005fb8",      # основные кнопки и индикатор раздела
+        "accent": "#005fb8",      # primary buttons and section indicator
         "accent_fg": "#ffffff",
         "accent_hover": "#1170cd",
-        "statusbar": "#005fb8",   # статус-бар (фирменный цвет VSCode)
+        "statusbar": "#005fb8",   # status bar (VSCode signature color)
         "statusbar_fg": "#ffffff",
-        "ok": "#1f9d55",          # «сервер работает»
-        "off": "#9e9e9e",         # «сервер не запущен»
-        "bad": "#cf222e",         # ошибка поля, кнопка «Остановить»
+        "ok": "#1f9d55",          # "server running"
+        "off": "#9e9e9e",         # "server not running"
+        "bad": "#cf222e",         # field error, Stop button
         "bad_hover": "#a40e26",
     },
     "dark": {
         "bg": "#1e1e1e",
         "sidebar": "#252526",
         "field": "#313133",
-        "card": "#252526",        # карточки-группы (чуть темнее страницы)
+        "card": "#252526",        # group cards (slightly darker than the page)
         "fg": "#cccccc",
         "muted": "#8b8b8b",
         "border": "#3c3c3c",
@@ -52,30 +52,30 @@ THEMES = {
         "statusbar_fg": "#ffffff",
         "ok": "#3fb950",
         "off": "#6e7681",
-        "bad": "#da3633",         # ошибка поля, кнопка «Остановить»
+        "bad": "#da3633",         # field error, Stop button
         "bad_hover": "#b62324",
     },
 }
 
-# текущая тема (читается рисуемыми виджетами: переключателями, иконками)
+# current theme (read by drawn widgets: toggles, icons)
 _THEME = THEMES["light"]
 
 
 def current() -> dict:
-    """Актуальная палитра темы."""
+    """The current theme palette."""
     return _THEME
 
 
 def set_dark(dark: bool) -> dict:
-    """Переключить тему на тёмную/светлую; возвращает новую палитру."""
+    """Switch the theme to dark/light; return the new palette."""
     global _THEME
     _THEME = THEMES["dark" if dark else "light"]
     return _THEME
 
 
 def _qpalette(t: dict) -> QPalette:
-    """Палитра под тему: для того, что рисуется стилем, а не QSS
-    (стрелки выпадающих списков, контекстные меню, подсказки)."""
+    """Palette for the theme: for things drawn by the style, not QSS
+    (combo arrows, context menus, tooltips)."""
     p = QPalette()
     p.setColor(QPalette.ColorRole.Window, QColor(t["bg"]))
     p.setColor(QPalette.ColorRole.WindowText, QColor(t["fg"]))
@@ -93,7 +93,7 @@ def _qpalette(t: dict) -> QPalette:
 
 
 def _qss(t: dict) -> str:
-    """Стиль приложения в духе VSCode/OpenCode."""
+    """VSCode/OpenCode-style application style."""
     a_norm = _menu_arrow_png(t["fg"])
     a_sel = _menu_arrow_png(t["accent_fg"])
     qss = f"""
@@ -312,7 +312,7 @@ def _qss(t: dict) -> str:
     }}
     """
     if a_norm and a_sel:
-        # своя стрелка подменю вместо нативной (QSS-сабконтрол right-arrow)
+        # custom submenu arrow instead of the native one (QSS right-arrow subcontrol)
         qss = qss.replace(
             "    QMenu::separator",
             f"    QMenu::right-arrow {{ image: url('{a_norm}'); }}\n"
@@ -322,9 +322,9 @@ def _qss(t: dict) -> str:
 
 
 def _menu_arrow_png(color: str):
-    """Стрелка подменю цветом в PNG для QSS (QMenu::right-arrow): нативная
-    выглядит криво, рисуем свою — в одном стиле с галочками (16x16, линия 1.8).
-    Возвращает путь с прямыми слешами или None (тогда будет нативная)."""
+    """Submenu arrow as a colored PNG for QSS (QMenu::right-arrow): the native
+    one looks broken, so we draw our own — same style as the check marks (16x16, 1.8 line).
+    Returns a path with forward slashes or None (then the native one is used)."""
     try:
         d = Path(tempfile.gettempdir()) / "basalt-manager-arrows"
         d.mkdir(parents=True, exist_ok=True)

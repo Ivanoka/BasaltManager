@@ -1,11 +1,11 @@
-"""Локализация Basalt Manager: названия языков, словари переводов и хелперы _.
+"""Basalt Manager localization: language names, translation dicts and the _ helpers.
 
-Ключи переводов — короткие английские идентификаторы; русский текст лежит
-в TR["ru"] как обычный перевод. Пропущенные строки (типа «Top-p», «GPU»)
-одинаковы на всех языках и переводом не помечаются.
+Translation keys are short English identifiers; the Russian text lives
+in TR["ru"] as a regular translation. Strings left untranslated ("Top-p",
+"GPU") are identical in all languages and carry no translation marker.
 
-Состояние языка — глобальное (_LANG): set_language()/detect_language() его
-меняют, _() переводит строки на активный язык.
+The language state is global (_LANG): set_language()/detect_language()
+change it, and _() translates strings into the active language.
 """
 from __future__ import annotations
 
@@ -1693,25 +1693,25 @@ TR: dict[str, dict[str, str]] = {
     },
 }
 
-# ---------- локализация: хелперы ----------
-# _LANG — активный код языка интерфейса; «ru» — исходный (русский).
+# ---------- localization: helpers ----------
+# _LANG — active UI language code; "ru" is the source (Russian) one.
 _LANG = "ru"
 
 
 def set_language(code: str) -> None:
-    """Активировать язык интерфейса (код из LANG_NAMES; неизвестный игнорируется)."""
+    """Activate a UI language (code from LANG_NAMES; unknown codes are ignored)."""
     global _LANG
     if code in LANG_NAMES:
         _LANG = code
 
 
 def current_lang() -> str:
-    """Код активного языка интерфейса."""
+    """Code of the active UI language."""
     return _LANG
 
 
 def detect_language() -> str:
-    """Язык системы по списку локалей Qt; если ни один не поддерживается — en."""
+    """System language from the Qt locale list; en if none is supported."""
     names: list[str] = []
     try:
         names = [str(x) for x in QLocale().uiLanguages()]
@@ -1729,9 +1729,9 @@ def detect_language() -> str:
 
 
 def _(text: str, /, **fmt) -> str:
-    """Перевести ключ на активный язык; нет перевода — en, затем сам ключ.
+    """Translate a key into the active language; no translation — en, then the key itself.
 
-    fmt подставляет {плейсхолдеры} как в исходнике, так и в переводе.
+    fmt substitutes the {placeholders} in both the source and the translation.
     """
     s = TR.get(_LANG, {}).get(text)
     if s is None:
