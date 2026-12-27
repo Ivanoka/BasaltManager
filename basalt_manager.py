@@ -316,7 +316,6 @@ def acquire_single_instance() -> bool:
     if sys.platform != "win32":
         return True
     global _instance_mutex
-    import ctypes
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel32.CreateMutexW.restype = ctypes.c_void_p
     handle = kernel32.CreateMutexW(None, False, MUTEX_NAME)
@@ -432,6 +431,8 @@ class Bridge(QObject):
     api_done = Signal(str)
     firewall_done = Signal(str, int)
     firewall_check_done = Signal(int, str)
+    status_done = Signal(bool, list, int)   # server up? + LAN IPs + port checked
+    stop_done = Signal(int, int, bool)      # pid found (-1 = none) + port + confirm?
 
 
 class SelectCombo(QComboBox):
@@ -482,18 +483,23 @@ class SourceCombo(SelectCombo):
 class ThemeWatcher(QAbstractNativeEventFilter):
     """React instantly to Windows theme changes (WM_SETTINGCHANGE)."""
 
+    # offset of the `message` field inside MSG — read it directly, without
+    # building a structure: the filter sees every Windows message (dragging
+    # the window means hundreds per second), each one must stay cheap.
+    _msg_off = _WinMsg.message.offset
+
     def __init__(self, callback) -> None:
         super().__init__()
         self._callback = callback
 
     def nativeEventFilter(self, event_type, message):
         try:
-            if bytes(event_type) != b"windows_generic_MSG":
+            if event_type != b"windows_generic_MSG":
                 return False
             addr = message if isinstance(message, int) else int(message)
             if addr:
-                msg = ctypes.cast(addr, ctypes.POINTER(_WinMsg)).contents
-                if msg.message == 0x001A:                  # WM_SETTINGCHANGE
+                msg_id = ctypes.c_uint.from_address(addr + self._msg_off).value
+                if msg_id == 0x001A:                       # WM_SETTINGCHANGE
                     self._callback()
         except Exception:                                  # noqa: BLE001
             pass
@@ -561,7 +567,10 @@ class MainWindow(QMainWindow):
         self._ready_notified = False
         self._api_checking = False
         self._last_up: bool | None = None
+        self._last_dot = ""
+        self._last_ips: list[str] = []   # LAN IPs from the last status poll
         self._quitting = False
+        self._stop_looking = False      # async "find the server PID" in flight
         # server log
         self.log_queue: queue.Queue = queue.Queue()
         self.log_lines: deque = deque(maxlen=LOG_MAX_LINES)
@@ -577,8 +586,11 @@ class MainWindow(QMainWindow):
         self.bridge.api_done.connect(self._api_check_done)
         self.bridge.firewall_done.connect(self._firewall_done)
         self.bridge.firewall_check_done.connect(self._fw_check_done)
+        self.bridge.status_done.connect(self._status_done)
+        self.bridge.stop_done.connect(self._stop_done)
         # firewall rule state for the current port
         self._fw_checked_port: int | None = None
+        self._fw_checking_port: int | None = None
         self._fw_state = "unknown"   # unknown | checking | exists | missing | error
 
         self.setWindowTitle("Basalt Manager")
@@ -629,9 +641,17 @@ class MainWindow(QMainWindow):
         self._theme_timer.timeout.connect(self._sync_theme)
         self._theme_timer.start(3000)
 
+        # status polling (port + LAN IPs) runs in a separate thread: name
+        # resolution and sockets there can block for a long time, and on the
+        # UI thread that would freeze the window (dragging, typing)
+        self._poll_port = 8080
+        self._poll_wake = threading.Event()
+        self._poll_stop = threading.Event()
+        threading.Thread(target=self._status_poll_loop, daemon=True).start()
+
         self._refresh()
         QTimer.singleShot(300, self._apply_title_bar)
-        if prefs.get("start_minimized", False):
+        if prefs.get("start_minimized", False) and self._tray is not None:
             QTimer.singleShot(400, self.hide)
         if prefs.get("start_server", False):
             QTimer.singleShot(1200, self._start_on_launch)
@@ -710,19 +730,20 @@ class MainWindow(QMainWindow):
 
         m_set = mb.addMenu(_("settings"))
         self._menu_titles.append((m_set, "settings"))
+        sprefs = read_prefs()               # one disk read for the three switches
         self.act_min = m_set.addAction(_("minimize_to_tray"))
         self.act_min.setCheckable(True)
-        self.act_min.setChecked(bool(read_prefs().get("start_minimized", False)))
+        self.act_min.setChecked(bool(sprefs.get("start_minimized", False)))
         self.act_min.toggled.connect(self._toggle_minimized)
         self._text_actions.append((self.act_min, "minimize_to_tray"))
         self.act_launch = m_set.addAction(_("start_server_on_launch"))
         self.act_launch.setCheckable(True)
-        self.act_launch.setChecked(bool(read_prefs().get("start_server", False)))
+        self.act_launch.setChecked(bool(sprefs.get("start_server", False)))
         self.act_launch.toggled.connect(self._toggle_launch_server)
         self._text_actions.append((self.act_launch, "start_server_on_launch"))
         self.act_ar = m_set.addAction(_("auto_restart"))
         self.act_ar.setCheckable(True)
-        self.act_ar.setChecked(bool(read_prefs().get("autorestart", False)))
+        self.act_ar.setChecked(bool(sprefs.get("autorestart", False)))
         self.act_ar.toggled.connect(self._toggle_autorestart)
         self._text_actions.append((self.act_ar, "auto_restart"))
         self.act_auto = m_set.addAction(_("autostart"))
@@ -1146,8 +1167,10 @@ class MainWindow(QMainWindow):
         if not silent:
             self.toast(_("models_found", n=len(files)))
 
-    def _add_row(self, base: dict | None = None) -> None:
+    def _add_row(self, base: dict | None = None, off: set[str] | None = None) -> None:
         base = base or {}
+        if off is None:
+            off = self._models_off()      # read the prefs file once per batch of rows
         row = QWidget()
         row.setObjectName("modelRow")
         h = QHBoxLayout(row)
@@ -1159,7 +1182,7 @@ class MainWindow(QMainWindow):
         chk.setCheckable(True)
         chk.setFixedSize(26, 26)
         chk.setToolTip(_("model_enable_hint"))
-        chk.setChecked(str(base.get("model", "")) not in self._models_off())
+        chk.setChecked(str(base.get("model", "")) not in off)
         chk.setIcon(self._row_check_icon(chk.isChecked()))
         h.addWidget(chk)
 
@@ -1190,7 +1213,8 @@ class MainWindow(QMainWindow):
         for item in kv_items:
             kv.addItem(_(item))              # "(default)" is translated…
             kv.setItemData(kv.count() - 1, item)   # …and the raw value is written to the config
-        kv.setCurrentText(kv_cur if kv_cur else _(KV_DEFAULT_LABEL))
+        idx = kv.findData(kv_cur or KV_DEFAULT_LABEL)   # match the raw value, not the display text
+        kv.setCurrentIndex(idx if idx >= 0 else 0)
         kv.setToolTip(_("kv_quant_hint"))
         ctx = QLineEdit()
         ctx.setText(str(base.get("max-context", 131072)))
@@ -1419,9 +1443,10 @@ class MainWindow(QMainWindow):
                     self.key_edit.setText(lines[0].strip())
             except OSError:
                 pass
+        off = self._models_off()          # one prefs read for all the rows
         for entry in cfg.get("models") or []:
             if isinstance(entry, dict):
-                self._add_row(entry)
+                self._add_row(entry, off)
         if not self.rows:
             self._add_row()
 
@@ -1560,7 +1585,11 @@ class MainWindow(QMainWindow):
         except ValueError as e:
             QMessageBox.critical(self, _("cfg_error_title"), str(e))
             return None
-        self._persist(cfg)
+        try:
+            self._persist(cfg)
+        except OSError as e:                 # disk full / file locked — say so, do not crash
+            QMessageBox.critical(self, "Basalt Manager", _("err_save", err=e))
+            return None
         if not quiet:
             self.toast(_("cfg_saved"))
         return cfg
@@ -1569,9 +1598,11 @@ class MainWindow(QMainWindow):
         """Write the config with a backup copy and the key file."""
         if CONFIG_PATH.exists():
             shutil.copy2(CONFIG_PATH, BACKUP_PATH)
-        with open(CONFIG_PATH, "w", encoding="utf-8") as f:
+        tmp = CONFIG_PATH.with_name(CONFIG_PATH.name + ".tmp")
+        with open(tmp, "w", encoding="utf-8") as f:
             json.dump(cfg, f, ensure_ascii=False, indent=2)
             f.write("\n")
+        os.replace(tmp, CONFIG_PATH)     # atomic: a crash mid-write cannot corrupt the config
         key = self.key_edit.text().strip()
         if key:
             write_key(key)
@@ -1645,8 +1676,11 @@ class MainWindow(QMainWindow):
         self._restart_wait(0)
 
     def _restart_wait(self, attempt: int) -> None:
-        """Wait for the port to free up, then start the server again."""
-        if not port_busy(self._current_port()) or attempt >= 10:
+        """Wait for the port to free up, then start the server again.
+        20 × 500 ms — the async stop may need a few seconds to find and kill the PID."""
+        if self._quitting:
+            return
+        if not port_busy(self._current_port()) or attempt >= 20:
             self.start()
             return
         QTimer.singleShot(500, lambda: self._restart_wait(attempt + 1))
@@ -1731,26 +1765,53 @@ class MainWindow(QMainWindow):
         threading.Thread(target=self._pump_stdout, daemon=True).start()
 
     def _stop(self, confirm: bool = True) -> bool:
-        port = self._current_port()
+        self._restart_pending = False    # a manual stop cancels a pending auto-restart
         proc = self._managed_proc
-        pid = proc.pid if (proc is not None and proc.poll() is None) else server_pid(port)
-        if pid is None:
-            if confirm:
-                QMessageBox.information(self, "Basalt Manager",
-                                        _("server_not_found", port=port))
+        if proc is not None and proc.poll() is None:
+            self._kill(proc.pid, confirm)     # we know the PID — no lookup needed
+            return True
+        # PID unknown (server started outside the manager): the lookup runs
+        # PowerShell and can take seconds — keep it off the UI thread
+        if self._stop_looking:
             return False
+        self._stop_looking = True
+        threading.Thread(target=self._stop_lookup,
+                         args=(self._current_port(), confirm), daemon=True).start()
+        return False
+
+    def _stop_lookup(self, port: int, confirm: bool) -> None:
+        pid = server_pid(port)
+        try:
+            self.bridge.stop_done.emit(pid if pid is not None else -1, port, confirm)
+        except RuntimeError:
+            pass                                  # window is gone
+
+    def _stop_done(self, pid: int, port: int, confirm: bool) -> None:
+        self._stop_looking = False
+        try:
+            if pid < 0:
+                if confirm:
+                    QMessageBox.information(self, "Basalt Manager",
+                                            _("server_not_found", port=port))
+                return
+            if port != self._current_port():
+                return                    # port changed mid-lookup — ignore the result
+            self._kill(pid, confirm)
+        except RuntimeError:
+            pass                                  # window is closing
+
+    def _kill(self, pid: int, confirm: bool) -> None:
         if confirm:
             ans = QMessageBox.question(self, _("stop_server"),
                                        _("confirm_stop", pid=pid))
             if ans != QMessageBox.StandardButton.Yes:
-                return False
+                return
         self._intentional_stop = True
         subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"],
                        capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
         self._managed_proc = None
         self._log(_("stopped_by_user"))
         self._notify(_("server_stopped"))
-        return True
 
     def _watch_server(self) -> None:
         """Check whether the manager-started server died (for auto-restart)."""
@@ -1770,7 +1831,11 @@ class MainWindow(QMainWindow):
             self._notify(_("server_exit_code", code=code))
 
     def _auto_restart(self) -> None:
+        if not self._restart_pending:
+            return                      # the user stopped the server in the meantime
         self._restart_pending = False
+        if self._quitting:
+            return
         if port_busy(self._current_port()):
             self._log(_("restart_skipped"))
             return
@@ -1802,11 +1867,11 @@ class MainWindow(QMainWindow):
     def _pump_logs(self) -> None:
         """Move lines from the queue into the buffer and log window (UI thread)."""
         batch: list[str] = []
-        try:
-            while True:
+        while len(batch) < 1000:   # per-tick cap: a chatty server must not stall the UI
+            try:
                 batch.append(self.log_queue.get_nowait())
-        except queue.Empty:
-            return
+            except queue.Empty:
+                break              # the rest waits for the next tick
         if not batch:
             return
         now = time.strftime("%H:%M:%S")
@@ -1856,9 +1921,8 @@ class MainWindow(QMainWindow):
         self.log_win = dlg
         if self.log_lines:
             self.log_text.appendPlainText("\n".join(self.log_lines))
-        if self._managed_proc is None:
-            self.log_text.appendPlainText(
-                _("log_empty_hint"))
+        elif self._managed_proc is None:
+            self.log_text.appendPlainText(_("log_empty_hint"))
         dlg.show()
 
     def _log_closed(self) -> None:
@@ -1959,7 +2023,10 @@ class MainWindow(QMainWindow):
         port = self._current_port()
         if port == self._fw_checked_port and self._fw_state in ("exists", "missing"):
             return
+        if port == self._fw_checking_port and self._fw_state == "checking":
+            return                          # the same port is already being checked
         self._fw_checked_port = port
+        self._fw_checking_port = port
         self._fw_state = "checking"
         self._update_fw_btn()
         threading.Thread(target=self._fw_check_worker, args=(port,), daemon=True).start()
@@ -2162,7 +2229,7 @@ class MainWindow(QMainWindow):
 
     def copy_url(self) -> None:
         port = self._current_port()
-        ips = lan_ips()
+        ips = self._last_ips or lan_ips()   # cached from the poller; name resolution is slow
         host = ips[0] if ips else "127.0.0.1"
         url = f"http://{host}:{port}/v1"
         QApplication.clipboard().setText(url)
@@ -2223,7 +2290,7 @@ class MainWindow(QMainWindow):
 
     def show_qr(self) -> None:
         port = self._current_port()
-        ips = lan_ips()
+        ips = self._last_ips or lan_ips()   # cached from the poller; name resolution is slow
         host = ips[0] if ips else "127.0.0.1"
         url = f"http://{host}:{port}/"          # web UI, not the API
         key = self.key_edit.text().strip()
@@ -2268,10 +2335,15 @@ class MainWindow(QMainWindow):
         if not path:
             return
         try:
-            pm.save(path, "PNG")
-            self.toast(_("qr_saved", path=path))
+            ok = pm.save(path, "PNG")
         except (OSError, RuntimeError) as e:
             QMessageBox.critical(self, _("qr_title"), _("err_save", err=e))
+            return
+        if ok:
+            self.toast(_("qr_saved", path=path))
+        else:
+            QMessageBox.critical(self, _("qr_title"),
+                                 _("err_save", err=pm.errorString() or path))
 
     # ---------- tray ----------
 
@@ -2328,8 +2400,12 @@ class MainWindow(QMainWindow):
             return
         try:
             self._tray.setIcon(self._tray_pixmap(up))
-            self._tray.setToolTip(_("tray_tooltip_up") if up
-                                  else _("tray_tooltip_down"))
+            if up is True:
+                self._tray.setToolTip(_("tray_tooltip_up"))
+            elif up is False:
+                self._tray.setToolTip(_("tray_tooltip_down"))
+            else:
+                self._tray.setToolTip("Basalt Manager")   # status not known yet
         except RuntimeError:
             pass
         self._sync_tray_menu()
@@ -2476,13 +2552,45 @@ class MainWindow(QMainWindow):
     # ---------- state refresh ----------
 
     def _refresh(self) -> None:
+        """UI side of the status tick: only cheap calls here. The network
+        part (port + LAN IPs) is done by the poller thread — name resolution
+        and sockets can block for a long time, which would freeze the window
+        while dragging or typing."""
         try:
             self._check_restore_flag()
             self._watch_server()
+            self._poll_port = self._current_port()
+            self._poll_wake.set()
+        except RuntimeError:
+            pass                              # window is closing — the timer catches up
+
+    def _status_poll_loop(self) -> None:
+        """Background side of the status tick: check the port and the LAN
+        addresses off the UI thread, deliver the result through Bridge."""
+        while not self._poll_stop.is_set():
+            self._poll_wake.wait(1.0)         # woken once per second by _refresh
+            self._poll_wake.clear()
+            if self._poll_stop.is_set():
+                break
+            port = self._poll_port            # one read: the UI may change it meanwhile
+            try:
+                up = port_busy(port)
+                ips = lan_ips()
+            except Exception:                                  # noqa: BLE001
+                continue
+            try:
+                self.bridge.status_done.emit(up, ips, port)
+            except RuntimeError:
+                return                              # window is gone — stop polling
+
+    def _status_done(self, up: bool, ips: list, port_checked: int) -> None:
+        """Apply the poller's result on the UI thread."""
+        try:
+            self._last_ips = list(ips)        # keep for copy_url / QR without a re-resolve
+            if port_checked != self._current_port():
+                return                    # port changed mid-check — the next tick corrects it
             port = self._current_port()
-            ips = lan_ips()
             url = f"http://{ips[0]}:{port}/v1" if ips else f"http://127.0.0.1:{port}/v1"
-            up = port_busy(port)
             if up != self._last_up:
                 self._last_up = up
                 self._update_tray_icon(up)
@@ -2499,7 +2607,9 @@ class MainWindow(QMainWindow):
                 state = _("status_stopped")
                 dot = theme.current()["bad"]      # red — server not running
             self.status_dot.setText("●")
-            self.status_dot.setStyleSheet(f"color: {dot};")
+            if dot != self._last_dot:             # QSS re-parse only on a color change
+                self.status_dot.setStyleSheet(f"color: {dot};")
+                self._last_dot = dot
             self.status_text.setText(state)
             self.lan_label.setText(url)
             self.local_url_label.setText(f"http://127.0.0.1:{port}")
@@ -2523,6 +2633,7 @@ class MainWindow(QMainWindow):
 
     def quit_app(self) -> None:
         self._quitting = True
+        self._poll_stop.set()
         if self._save_timer.isActive():      # do not lose the last edit
             self._save_timer.stop()
             self._autosave()
@@ -2540,6 +2651,9 @@ class MainWindow(QMainWindow):
             self.hide()
             return
         super().closeEvent(event)
+        if self._tray is None and not self._quitting:
+            QApplication.instance().quit()    # no tray — closing the window means quitting,
+                                              # otherwise the app would linger invisibly
 
     def show_about(self) -> None:
         QMessageBox.about(
